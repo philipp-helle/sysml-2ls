@@ -18,7 +18,7 @@ export interface SysMLElement {
   parentId: string | null;
   isAbstract: boolean;
   isLibraryElement: boolean;
-  properties: Record<string, string | number | boolean | null>;
+  properties: Record<string, unknown>;
   doc: string | null;
 }
 
