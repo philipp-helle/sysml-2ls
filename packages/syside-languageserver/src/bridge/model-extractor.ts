@@ -114,7 +114,16 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         // 3. Connections (connect X to Y / interface wires)
         //    ConnectorMeta.relatedFeatures() returns (FeatureMeta | undefined)[]
         //    These are the features at the two ends of the connector
-        if (ast.isConnectionUsage(node) || ast.isBindingConnectorAsUsage(node)) {
+        //    Guard: isConnectionUsage uses reflection.isInstance (subtype check), so
+        //    AllocationUsage and InterfaceUsage nodes would also satisfy it, causing
+        //    a spurious "connection" relationship alongside the correct "allocation"
+        //    or "interface" one.  Exclude those subtypes explicitly.
+        if (
+            (ast.isConnectionUsage(node) &&
+                !ast.isAllocationUsage(node) &&
+                !ast.isInterfaceUsage(node)) ||
+            ast.isBindingConnectorAsUsage(node)
+        ) {
             const connMeta = node.$meta as any;
             const related: any[] = connMeta.relatedFeatures?.() ?? [];
             const srcQN: string | undefined = related[0]?.qualifiedName;

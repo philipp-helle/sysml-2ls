@@ -74,4 +74,40 @@ describe("documentToGraph", () => {
         expect(graph.elements).toHaveLength(0);
         expect(graph.relationships).toHaveLength(0);
     });
+
+    it("extracts a dependency relationship", async () => {
+        const graph = await parseText(
+            "package P { part def A { } part def B { } dependency dep from A to B; }"
+        );
+        const rel = graph.relationships.find((r) => r.kind === "dependency");
+        expect(rel).toBeDefined();
+        expect(rel!.sourceId).toContain("A");
+        expect(rel!.targetId).toContain("B");
+    });
+
+    it("extracts a connection relationship", async () => {
+        // connect x to y inside part sys — x and y are sibling features so
+        // they resolve within the same document without the standard library.
+        const graph = await parseText(
+            "package P { part def X { } part def Y { } " +
+                "part sys { part x : X; part y : Y; connection conn connect x to y; } }"
+        );
+        const connections = graph.relationships.filter((r) => r.kind === "connection");
+        expect(connections.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it("extracts an allocation relationship and no spurious connection (Fix 1)", async () => {
+        // AllocationUsage satisfies isConnectionUsage() via the subtype check, so
+        // without the Fix 1 guard both Block 3 (connection) and Block 5 (allocation)
+        // would fire for the same node.  This test pins the correct behaviour.
+        const graph = await parseText(
+            "package P { part def F { } part def H { } " +
+                "part sys { part f : F; part h : H; allocation alloc allocate f to h; } }"
+        );
+        const allocRels = graph.relationships.filter((r) => r.kind === "allocation");
+        expect(allocRels.length).toBeGreaterThanOrEqual(1);
+        // Fix 1 regression: must NOT also generate a "connection" relationship
+        const spurious = graph.relationships.filter((r) => r.kind === "connection");
+        expect(spurious).toHaveLength(0);
+    });
 });
