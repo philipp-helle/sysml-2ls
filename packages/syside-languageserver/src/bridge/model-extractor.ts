@@ -53,7 +53,7 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
 
         // Extract view-specific directives from source text (parity with old regex parser)
         const bodyText = node.$cstNode?.text ?? "";
-        const renderMatch = /render\s+as(\w+)/i.exec(bodyText);
+        const renderMatch = /render\s+as\s+(\w+)/i.exec(bodyText);
         if (renderMatch) properties["render"] = `as${renderMatch[1]}`;
 
         const exposeMatches: string[] = [];
