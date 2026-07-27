@@ -51,6 +51,20 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             }
         }
 
+        // Extract view-specific directives from source text (parity with old regex parser)
+        const bodyText = node.$cstNode?.text ?? "";
+        const renderMatch = /render\s+as(\w+)/i.exec(bodyText);
+        if (renderMatch) properties["render"] = `as${renderMatch[1]}`;
+
+        const exposeMatches: string[] = [];
+        for (const m of bodyText.matchAll(/expose\s+([\w:.*]+)/g)) {
+            exposeMatches.push(m[1]);
+        }
+        if (exposeMatches.length > 0) properties["expose"] = exposeMatches.join(",");
+
+        const filterMatch = /filter\s+@([\w:]+)/i.exec(bodyText);
+        if (filterMatch) properties["filter"] = filterMatch[1];
+
         elements.push({
             id: qualifiedName,
             kind: node.$type,
@@ -115,13 +129,13 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         //    ConnectorMeta.relatedFeatures() returns (FeatureMeta | undefined)[]
         //    These are the features at the two ends of the connector
         //    Guard: isConnectionUsage uses reflection.isInstance (subtype check), so
-        //    AllocationUsage and InterfaceUsage nodes would also satisfy it, causing
-        //    a spurious "connection" relationship alongside the correct "allocation"
-        //    or "interface" one.  Exclude those subtypes explicitly.
+        //    AllocationUsage nodes would also satisfy it, causing a spurious
+        //    "connection" relationship alongside the correct "allocation" one.
+        //    Exclude AllocationUsage explicitly. InterfaceUsage is intentionally
+        //    included here — it extends ConnectionUsage and should emit "connection".
         if (
             (ast.isConnectionUsage(node) &&
-                !ast.isAllocationUsage(node) &&
-                !ast.isInterfaceUsage(node)) ||
+                !ast.isAllocationUsage(node)) ||
             ast.isBindingConnectorAsUsage(node)
         ) {
             const connMeta = node.$meta as any;
