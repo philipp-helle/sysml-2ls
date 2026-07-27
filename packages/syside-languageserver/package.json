@@ -61,7 +61,7 @@
         "typecheck:watch": "tsc -b tsconfig.test.json --watch",
         "lint": "eslint src --max-warnings 0",
         "check": "pnpm typecheck && pnpm lint",
-        "assemble": "pnpm grammar && tsc",
+        "assemble": "pnpm grammar && tsc && node scripts/fix-esm-imports.mjs",
         "assemble:watch": "tsc --watch",
         "bundle": "node esbuild.mjs --minify",
         "bundle:watch": "node esbuild.mjs --sourcemap --watch",
