@@ -40,6 +40,7 @@
         "./node/main.js": "./lib/src/node/main.js",
         "./browser.js": "./lib/src/browser/index.js",
         "./browser/main.js": "./lib/src/browser/main.js",
+        "./bridge": "./lib/src/bridge/index.js",
         "./package.json": "./package.json"
     },
     "imports": {
