@@ -181,11 +181,27 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             let srcQN: string | undefined = depMeta.source?.()?.qualifiedName;
             let tgtQN: string | undefined = depMeta.element?.()?.qualifiedName;
 
-            // Raw AST fallback: dependency { client: ref[], supplier: ref[] }
+            // Raw AST fallback:
+            // KerML grammar: client+=ElementReference where ElementReference
+            // uses QualifiedReferenceChain: parts+=[Element:Name] ('::' parts+=...)*
+            // So client[0].parts[0].ref is the first referenced element.
             if (!srcQN || !tgtQN) {
                 const rawNode = node as any;
-                srcQN = srcQN ?? rawNode.client?.[0]?.ref?.$meta?.qualifiedName;
-                tgtQN = tgtQN ?? rawNode.supplier?.[0]?.ref?.$meta?.qualifiedName;
+                srcQN = srcQN ?? rawNode.client?.[0]?.parts?.[0]?.ref?.$meta?.qualifiedName;
+                tgtQN = tgtQN ?? rawNode.supplier?.[0]?.parts?.[0]?.ref?.$meta?.qualifiedName;
+            }
+            // Multi-segment qualified names: walk all parts[] to resolve full path
+            if (!srcQN || !tgtQN) {
+                const rawNode = node as any;
+                const resolveParts = (elRef: any): string | undefined => {
+                    const parts: any[] = elRef?.parts ?? [];
+                    if (parts.length === 0) return undefined;
+                    // Last part ref has the most-specific qualifiedName
+                    const lastPart = parts[parts.length - 1];
+                    return lastPart?.ref?.$meta?.qualifiedName;
+                };
+                srcQN = srcQN ?? resolveParts(rawNode.client?.[0]);
+                tgtQN = tgtQN ?? resolveParts(rawNode.supplier?.[0]);
             }
 
             if (srcQN && tgtQN) {
