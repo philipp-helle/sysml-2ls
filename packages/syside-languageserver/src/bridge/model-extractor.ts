@@ -138,6 +138,23 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         // Store raw CST text for geometry post-processing (removed before returning)
         if (bodyText) (properties as any)["__cstText__"] = bodyText;
 
+        // For ViewUsage: record explicit ':> ParentName' from header so we can
+        // propagate the render property even when Langium's heritage API doesn't
+        // include the relationship (it only surfaces stdlib parents, not user-defined ones).
+        if (node.$type === "ViewUsage" && !properties["render"]) {
+            const headerText = bodyText.split("{")[0];
+            const superViews: string[] = [];
+            const superRe = /:>\s*(?:'([^']+)'|(\w[\w\s]*))/g;
+            let sm: RegExpExecArray | null;
+            while ((sm = superRe.exec(headerText)) !== null) {
+                const name = (sm[1] ?? sm[2] ?? "").trim();
+                if (name) superViews.push(name);
+            }
+            if (superViews.length > 0) {
+                (properties as any)["__superViews__"] = superViews;
+            }
+        }
+
         elements.push({
             id: qualifiedName,
             kind: node.$type,
@@ -378,36 +395,42 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
     }
 
     // ── Propagate render directives from view definitions to view usages ──
-    // ViewUsage :> ViewDef creates a featureTyping relationship in Langium,
-    // not a subsetting, so resolveRenderMode may miss the inherited render.
-    // If a ViewUsage has no render property, walk featureTyping/subsetting
-    // relationships until we find a ViewDefinition that has render set.
-    const getInheritedRender = (id: string, visited = new Set<string>()): string | undefined => {
-        if (visited.has(id)) return undefined;
-        visited.add(id);
-        const el = elements.find(e => e.id === id);
-        if (!el) return undefined;
+    // Langium's heritage API for ViewUsage only surfaces stdlib parents (Views::views,
+    // Views::View), NOT user-defined ViewDefinitions referenced with ':>'.
+    // We captured those parent names during the walk via __superViews__ in the CST header.
+    // Now resolve them by name and copy the render property.
+    const resolveRenderChain = (el: SysMLElement, depth: number): string | undefined => {
+        if (depth > 10) return undefined;
         const direct = (el.properties as any)["render"] as string | undefined;
         if (direct) return direct;
-        for (const rel of relationships) {
-            if (rel.sourceId !== id) continue;
-            if (rel.kind !== "featureTyping" && rel.kind !== "subsetting" && rel.kind !== "specialization") continue;
-            const found = getInheritedRender(rel.targetId, visited);
-            if (found) return found;
+        const superViews = (el.properties as any)["__superViews__"] as string[] | undefined;
+        if (!superViews) return undefined;
+        for (const superName of superViews) {
+            const superDef = elements.find(
+                e => (e.id === superName || e.name === superName) &&
+                     (e.kind === "ViewDefinition" || e.kind === "ViewUsage"),
+            );
+            if (superDef) {
+                const found = resolveRenderChain(superDef, depth + 1);
+                if (found) return found;
+            }
         }
         return undefined;
     };
 
     for (const el of elements) {
         if (el.kind !== "ViewUsage") continue;
-        if ((el.properties as any)["render"]) continue; // already has render
-        const inherited = getInheritedRender(el.id);
+        if ((el.properties as any)["render"]) continue;
+        const inherited = resolveRenderChain(el, 0);
         if (inherited) (el.properties as Record<string, unknown>)["render"] = inherited;
+        // Clean up temp property
+        delete (el.properties as any)["__superViews__"];
     }
 
-    // Clean up internal __cstText__ from all element properties before returning
+    // Clean up internal scratch properties before returning
     for (const el of elements) {
         delete (el.properties as any)["__cstText__"];
+        delete (el.properties as any)["__superViews__"];
     }
 
     return { elements, relationships };
