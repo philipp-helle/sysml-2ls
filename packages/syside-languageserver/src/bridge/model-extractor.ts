@@ -95,15 +95,24 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
                 else if (ast.isLiteralNumber(val)) properties["value"] = val.literal;
                 else if (ast.isLiteralBoolean(val)) properties["value"] = val.literal;
             }
-            // Fallback 2: parse CST text for `= <literal>` or `:= <literal>`
+            // Fallback 2: parse CST text for default value expressions
+            // Handles: = 5, = 500[kg], = 800[V], = "text", = true/false
             if (!("value" in properties)) {
                 const bodyText2 = (node as any).$cstNode?.text ?? "";
-                const numMatch  = /(?:^|[^=!<>])[:=]{1,2}\s*(-?\d+(?:\.\d+)?)\s*[;,\s$]/m.exec(bodyText2);
-                const strMatch  = /(?:^|[^=!<>])[:=]{1,2}\s*"([^"]*)"/.exec(bodyText2);
-                const boolMatch = /(?:^|[^=!<>])[:=]{1,2}\s*(true|false)\s*[;,\s$]/m.exec(bodyText2);
-                if (numMatch)  properties["value"] = Number(numMatch[1]);
-                else if (strMatch) properties["value"] = strMatch[1];
-                else if (boolMatch) properties["value"] = boolMatch[1] === "true";
+                // Look for assignment operator followed by a value
+                const strMatch  = /[=:]{1,2}>?\s*"([^"]*)"/.exec(bodyText2);
+                const boolMatch = /[=:]{1,2}>?\s*(true|false)\b/.exec(bodyText2);
+                // Measurement: = 500[kg]  or  = 100[kW]  or  = 5
+                const measMatch = /[=]{1}\s*(-?\d+(?:\.\d+)?)\s*(?:\[([^\]]*)\])?/.exec(bodyText2);
+                if (strMatch) {
+                    properties["value"] = strMatch[1];
+                } else if (boolMatch) {
+                    properties["value"] = boolMatch[1] === "true";
+                } else if (measMatch) {
+                    const num = Number(measMatch[1]);
+                    const unit = measMatch[2]?.trim();
+                    properties["value"] = unit ? `${num} ${unit}` : num;
+                }
             }
         }
 
