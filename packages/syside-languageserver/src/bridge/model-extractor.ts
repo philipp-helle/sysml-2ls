@@ -119,10 +119,12 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             }
         }
 
-        // Extract view-specific directives from source text (parity with old regex parser)
+        // Extract view-specific directives from source text.
+        // SysML 2 syntax: "render asTable;" or "render asInterconnectionDiagram;"
+        // The "as" and the keyword are concatenated — no space between them.
         const bodyText = node.$cstNode?.text ?? "";
-        const renderMatch = /render\s+as\s+(\w+)/i.exec(bodyText);
-        if (renderMatch) properties["render"] = `as${renderMatch[1]}`;
+        const renderMatch = /render\s+(as\w+)/i.exec(bodyText);
+        if (renderMatch) properties["render"] = renderMatch[1]; // e.g. "asTable"
 
         const exposeMatches: string[] = [];
         for (const m of bodyText.matchAll(/expose\s+([\w:.*]+)/g)) {
