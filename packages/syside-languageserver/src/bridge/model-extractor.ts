@@ -11,6 +11,41 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
     const nextId = (): string => `rel-${relId++}`;
 
     for (const node of doc.astNodes) {
+        // ── Dependency relationships extracted EARLY ───────────────────────
+        // Dependency nodes may have no declared name (e.g. `dependency Battery to Engine`)
+        // and therefore have no qualifiedName, which causes the guard below to skip them.
+        // Extract dependency relationships here, before the qualifiedName guard.
+        if (ast.isDependency(node)) {
+            const depMeta = (node as any).$meta as any;
+            const rawNode = node as any;
+
+            // Try meta API first
+            let srcQN: string | undefined = depMeta?.source?.()?.qualifiedName;
+            let tgtQN: string | undefined = depMeta?.element?.()?.qualifiedName;
+
+            // Fallback: KerML grammar puts ElementReference in client[]/supplier[]
+            // ElementReference uses QualifiedReferenceChain: parts+=[Element:Name]*
+            const resolveRef = (elRef: any): string | undefined => {
+                if (!elRef?.parts?.length) return undefined;
+                // Last part has the most-specific resolved element
+                return elRef.parts[elRef.parts.length - 1]?.ref?.$meta?.qualifiedName;
+            };
+            srcQN = srcQN ?? resolveRef(rawNode.client?.[0]);
+            tgtQN = tgtQN ?? resolveRef(rawNode.supplier?.[0]);
+
+            if (srcQN && tgtQN) {
+                relationships.push({
+                    id: nextId(),
+                    kind: "dependency",
+                    sourceId: srcQN,
+                    targetId: tgtQN,
+                    label: depMeta?.declaredName ?? null,
+                });
+            }
+            // Continue to add named Dependencies as elements too (handled below),
+            // but unnamed ones will be filtered out by the qualifiedName guard.
+        }
+
         // Skip structural glue nodes (Membership, Import, Specialization, etc.)
         // We want only "named" model elements that have their own identity
         if (!ast.isElement(node)) continue;
@@ -173,47 +208,9 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             }
         }
 
-        // 4. Dependency relationships
-        //    DependencyMeta: source() = first client, element() = first supplier
-        //    Fallback: use raw AST client/supplier references if meta API returns undefined
-        if (ast.isDependency(node)) {
-            const depMeta = node.$meta as any;
-            let srcQN: string | undefined = depMeta.source?.()?.qualifiedName;
-            let tgtQN: string | undefined = depMeta.element?.()?.qualifiedName;
-
-            // Raw AST fallback:
-            // KerML grammar: client+=ElementReference where ElementReference
-            // uses QualifiedReferenceChain: parts+=[Element:Name] ('::' parts+=...)*
-            // So client[0].parts[0].ref is the first referenced element.
-            if (!srcQN || !tgtQN) {
-                const rawNode = node as any;
-                srcQN = srcQN ?? rawNode.client?.[0]?.parts?.[0]?.ref?.$meta?.qualifiedName;
-                tgtQN = tgtQN ?? rawNode.supplier?.[0]?.parts?.[0]?.ref?.$meta?.qualifiedName;
-            }
-            // Multi-segment qualified names: walk all parts[] to resolve full path
-            if (!srcQN || !tgtQN) {
-                const rawNode = node as any;
-                const resolveParts = (elRef: any): string | undefined => {
-                    const parts: any[] = elRef?.parts ?? [];
-                    if (parts.length === 0) return undefined;
-                    // Last part ref has the most-specific qualifiedName
-                    const lastPart = parts[parts.length - 1];
-                    return lastPart?.ref?.$meta?.qualifiedName;
-                };
-                srcQN = srcQN ?? resolveParts(rawNode.client?.[0]);
-                tgtQN = tgtQN ?? resolveParts(rawNode.supplier?.[0]);
-            }
-
-            if (srcQN && tgtQN) {
-                relationships.push({
-                    id: nextId(),
-                    kind: "dependency",
-                    sourceId: srcQN,
-                    targetId: tgtQN,
-                    label: (meta as any).declaredName ?? null,
-                });
-            }
-        }
+        // 4. Dependency relationships are handled BEFORE qualifiedName guard (see above).
+        //    Named dependencies that also appear as elements are still processed here
+        //    for element extraction but relationship extraction is already done.
 
         // 5. Allocations (AllocationUsage also extends ConnectionUsage, so
         //    relatedFeatures() works the same way)
