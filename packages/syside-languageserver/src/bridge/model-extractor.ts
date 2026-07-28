@@ -140,8 +140,26 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         ) {
             const connMeta = node.$meta as any;
             const related: any[] = connMeta.relatedFeatures?.() ?? [];
-            const srcQN: string | undefined = related[0]?.qualifiedName;
-            const tgtQN: string | undefined = related[1]?.qualifiedName;
+            let srcQN: string | undefined = related[0]?.qualifiedName;
+            let tgtQN: string | undefined = related[1]?.qualifiedName;
+
+            // Fallback for InterfaceUsage: relatedFeatures() may return [] when
+            // the connector-end references aren't resolved (e.g. no stdlib, or
+            // Langium resolves interface ends from the typed interface instead of
+            // the explicit connect clause). Parse the 'connect X to Y' from CST text.
+            if ((!srcQN || !tgtQN) && ast.isInterfaceUsage(node) && ownerQN) {
+                const connectSrcMatch = /connect\s+([\w]+(?:\.[\w]+)*)\s+to/i.exec(bodyText);
+                const connectTgtMatch = /\bto\s+([\w]+(?:\.[\w]+)*)/i.exec(bodyText);
+                if (connectSrcMatch && connectTgtMatch) {
+                    // Convert dot-notation path (e.g. "battery.powerOut") to qualified name
+                    // by joining with "::" and prepending the owner's qualified name.
+                    const toQN = (path: string): string =>
+                        `${ownerQN}::${path.replace(/\./g, "::")}`;
+                    srcQN = toQN(connectSrcMatch[1]);
+                    tgtQN = toQN(connectTgtMatch[1]);
+                }
+            }
+
             if (srcQN && tgtQN) {
                 relationships.push({
                     id: nextId(),
