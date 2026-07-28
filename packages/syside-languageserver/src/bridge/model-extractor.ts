@@ -68,7 +68,9 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         elements.push({
             id: qualifiedName,
             kind: node.$type,
-            name: (meta as any).declaredName ?? node.$type,
+            // Fall back to the last QN segment before using the type string as name,
+            // so inherited/unnamed features show "weight" not "AttributeUsage".
+            name: (meta as any).declaredName ?? qualifiedName.split("::").pop() ?? node.$type,
             qualifiedName,
             parentId,
             isAbstract,
