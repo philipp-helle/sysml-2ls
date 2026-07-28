@@ -34,12 +34,21 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             tgtQN = tgtQN ?? resolveRef(rawNode.supplier?.[0]);
 
             if (srcQN && tgtQN) {
+                // Extract #keyword prefixes from CST text (e.g. "#refinement dependency ...")
+                // and combine with declared name for the edge label.
+                const depText = (node as any).$cstNode?.text ?? "";
+                const prefixMatches = depText.match(/#(\w+)/g) ?? [];
+                const prefixParts = prefixMatches.map((m: string) => m.slice(1)); // strip #
+                const declaredName = depMeta?.declaredName as string | undefined;
+                const parts = [...prefixParts, declaredName].filter(Boolean);
+                const label = parts.length > 0 ? parts.join(" ") : null;
+
                 relationships.push({
                     id: nextId(),
                     kind: "dependency",
                     sourceId: srcQN,
                     targetId: tgtQN,
-                    label: depMeta?.declaredName ?? null,
+                    label,
                 });
             }
             // Continue to add named Dependencies as elements too (handled below),
