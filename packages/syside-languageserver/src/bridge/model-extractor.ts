@@ -135,6 +135,9 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         const filterMatch = /filter\s+@([\w:]+)/i.exec(bodyText);
         if (filterMatch) properties["filter"] = filterMatch[1];
 
+        // Store raw CST text for geometry post-processing (removed before returning)
+        if (bodyText) (properties as any)["__cstText__"] = bodyText;
+
         elements.push({
             id: qualifiedName,
             kind: node.$type,
@@ -281,6 +284,130 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
                 });
             }
         }
+    }
+
+    // ── Spatial geometry post-processing ──────────────────────────────────
+    // Detect the SysML spatial geometry pattern:
+    //   part X :> subSpatialParts {
+    //     item :>> shape : RightCircularCylinder { :>> radius = 5.05 [m]; :>> height = 42.10 [m]; }
+    //     attribute :>> coordinateFrame { :>> transformation : TRS { :>> elements = (new Translation((0,0,Z)[source])); } }
+    //   }
+    // and write compact geometry JSON to the parent part's properties.
+
+    const childrenOf = new Map<string, typeof elements>();
+    for (const el of elements) {
+        if (!el.parentId) continue;
+        if (!childrenOf.has(el.parentId)) childrenOf.set(el.parentId, []);
+        childrenOf.get(el.parentId)!.push(el);
+    }
+
+    const SHAPE_MAP: Record<string, string> = {
+        RightCircularCylinder: "cylinder",
+        RightCircularCone: "cone",
+        Box: "box",
+        Sphere: "sphere",
+    };
+
+    const toNum = (v: unknown): number | undefined => {
+        const n = parseFloat(String(v ?? ""));
+        return isNaN(n) ? undefined : n;
+    };
+
+    const dimOf = (kids: typeof elements, name: string): number | undefined =>
+        toNum(kids.find(a => a.name === name)?.properties?.value);
+
+    for (const el of elements) {
+        // Only process ItemUsage elements named "shape"
+        if (el.kind !== "ItemUsage" || el.name !== "shape") continue;
+        const parentEl = elements.find(p => p.id === el.parentId);
+        if (!parentEl) continue;
+
+        // Shape type from featureTyping relationship
+        const typingRel = relationships.find(
+            r => r.kind === "featureTyping" && r.sourceId === el.id,
+        );
+        const rawType = typingRel?.targetId?.split("::").pop() ?? "";
+        const shape = SHAPE_MAP[rawType] ?? rawType.toLowerCase();
+        if (!shape) continue;
+
+        // Dimension attributes from shape element's children
+        const shapeKids = childrenOf.get(el.id) ?? [];
+        const geo: Record<string, unknown> = {
+            shape,
+            radius: dimOf(shapeKids, "radius"),
+            height: dimOf(shapeKids, "height"),
+            width:  dimOf(shapeKids, "width"),
+            length: dimOf(shapeKids, "length"),
+        };
+
+        // Remove undefined keys
+        for (const k of Object.keys(geo)) {
+            if (geo[k] === undefined) delete geo[k];
+        }
+
+        // Extract translation Z from coordinateFrame sibling's CST text.
+        // Pattern: (new Translation( (X, Y, Z)[source] ))
+        // We scan the CST text of all descendants of coordinateFrame for this pattern.
+        const translationZRe = /Translation\s*\(\s*\(\s*[\d.+-]+\s*,\s*[\d.+-]+\s*,\s*([\d.+-]+)/;
+        let posZ: number | undefined;
+
+        const scanForZ = (parentId: string, depth: number): number | undefined => {
+            if (depth > 6) return undefined;
+            for (const kid of childrenOf.get(parentId) ?? []) {
+                // Check CST text stored during walk
+                const text = (kid.properties as any)["__cstText__"] as string | undefined;
+                if (text) {
+                    const m = translationZRe.exec(text);
+                    if (m) return parseFloat(m[1]);
+                }
+                const found = scanForZ(kid.id, depth + 1);
+                if (found !== undefined) return found;
+            }
+            return undefined;
+        };
+
+        for (const cf of childrenOf.get(parentEl.id) ?? []) {
+            if (cf.name !== "coordinateFrame" && cf.name !== "datum") continue;
+            posZ = scanForZ(cf.id, 0);
+            if (posZ !== undefined) break;
+        }
+
+        if (posZ !== undefined) geo.position = [0, 0, posZ];
+
+        (parentEl.properties as Record<string, unknown>)["geometry"] = JSON.stringify(geo);
+    }
+
+    // ── Propagate render directives from view definitions to view usages ──
+    // ViewUsage :> ViewDef creates a featureTyping relationship in Langium,
+    // not a subsetting, so resolveRenderMode may miss the inherited render.
+    // If a ViewUsage has no render property, walk featureTyping/subsetting
+    // relationships until we find a ViewDefinition that has render set.
+    const getInheritedRender = (id: string, visited = new Set<string>()): string | undefined => {
+        if (visited.has(id)) return undefined;
+        visited.add(id);
+        const el = elements.find(e => e.id === id);
+        if (!el) return undefined;
+        const direct = (el.properties as any)["render"] as string | undefined;
+        if (direct) return direct;
+        for (const rel of relationships) {
+            if (rel.sourceId !== id) continue;
+            if (rel.kind !== "featureTyping" && rel.kind !== "subsetting" && rel.kind !== "specialization") continue;
+            const found = getInheritedRender(rel.targetId, visited);
+            if (found) return found;
+        }
+        return undefined;
+    };
+
+    for (const el of elements) {
+        if (el.kind !== "ViewUsage") continue;
+        if ((el.properties as any)["render"]) continue; // already has render
+        const inherited = getInheritedRender(el.id);
+        if (inherited) (el.properties as Record<string, unknown>)["render"] = inherited;
+    }
+
+    // Clean up internal __cstText__ from all element properties before returning
+    for (const el of elements) {
+        delete (el.properties as any)["__cstText__"];
     }
 
     return { elements, relationships };
