@@ -86,8 +86,10 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         // Flat properties map: extract well-known feature literal values
         const properties: Record<string, string | number | boolean | null> = {};
         if (ast.isFeature(node)) {
-            // value is FeatureValueMeta; element() returns ExpressionMeta; ast() returns the AST expr node
-            const val = (node.$meta as any).value?.element?.()?.ast?.();
+            // Try meta API first: value is FeatureValueMeta; element() → ExpressionMeta; ast() → AST
+            let val = (node.$meta as any).value?.element?.()?.ast?.();
+            // Fallback: raw AST path. KerML grammar: Feature.value=FeatureValue, FeatureValue.target=OwnedExpression
+            if (!val) val = (node as any).value?.target;
             if (val) {
                 if (ast.isLiteralString(val)) properties["value"] = val.literal;
                 else if (ast.isLiteralNumber(val)) properties["value"] = val.literal;
