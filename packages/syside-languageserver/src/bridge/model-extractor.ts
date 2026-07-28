@@ -86,14 +86,24 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         // Flat properties map: extract well-known feature literal values
         const properties: Record<string, string | number | boolean | null> = {};
         if (ast.isFeature(node)) {
-            // Try meta API first: value is FeatureValueMeta; element() → ExpressionMeta; ast() → AST
+            // Try meta API first: FeatureValueMeta → element() → ExpressionMeta → ast()
             let val = (node.$meta as any).value?.element?.()?.ast?.();
-            // Fallback: raw AST path. KerML grammar: Feature.value=FeatureValue, FeatureValue.target=OwnedExpression
+            // Fallback 1: raw AST — KerML grammar: Feature.value=FeatureValue, FeatureValue.target=OwnedExpression
             if (!val) val = (node as any).value?.target;
             if (val) {
                 if (ast.isLiteralString(val)) properties["value"] = val.literal;
                 else if (ast.isLiteralNumber(val)) properties["value"] = val.literal;
                 else if (ast.isLiteralBoolean(val)) properties["value"] = val.literal;
+            }
+            // Fallback 2: parse CST text for `= <literal>` or `:= <literal>`
+            if (!("value" in properties)) {
+                const bodyText2 = (node as any).$cstNode?.text ?? "";
+                const numMatch  = /(?:^|[^=!<>])[:=]{1,2}\s*(-?\d+(?:\.\d+)?)\s*[;,\s$]/m.exec(bodyText2);
+                const strMatch  = /(?:^|[^=!<>])[:=]{1,2}\s*"([^"]*)"/.exec(bodyText2);
+                const boolMatch = /(?:^|[^=!<>])[:=]{1,2}\s*(true|false)\s*[;,\s$]/m.exec(bodyText2);
+                if (numMatch)  properties["value"] = Number(numMatch[1]);
+                else if (strMatch) properties["value"] = strMatch[1];
+                else if (boolMatch) properties["value"] = boolMatch[1] === "true";
             }
         }
 
