@@ -95,15 +95,18 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
                 else if (ast.isLiteralNumber(val)) properties["value"] = val.literal;
                 else if (ast.isLiteralBoolean(val)) properties["value"] = val.literal;
             }
-            // Fallback 2: parse CST text for default value expressions
-            // Handles: = 5, = 500[kg], = 800[V], = "text", = true/false
+            // Fallback 2: parse CST header for default value expressions.
+            // Only look at the text BEFORE the first '{' so nested child body values
+            // (e.g. the 500[kg] inside battery's block) don't pollute parent elements.
+            // Handles: = 5, = 500[kg], = 800[V], := "text", = true/false
             if (!("value" in properties)) {
-                const bodyText2 = (node as any).$cstNode?.text ?? "";
-                // Look for assignment operator followed by a value
-                const strMatch  = /[=:]{1,2}>?\s*"([^"]*)"/.exec(bodyText2);
-                const boolMatch = /[=:]{1,2}>?\s*(true|false)\b/.exec(bodyText2);
-                // Measurement: = 500[kg]  or  = 100[kW]  or  = 5
-                const measMatch = /[=]{1}\s*(-?\d+(?:\.\d+)?)\s*(?:\[([^\]]*)\])?/.exec(bodyText2);
+                const fullText = (node as any).$cstNode?.text ?? "";
+                // Strip everything from the first '{' onwards (body)
+                const headerText = fullText.split("{")[0];
+                const strMatch  = /=\s*"([^"]*)"/.exec(headerText);
+                const boolMatch = /=\s*(true|false)\b/.exec(headerText);
+                // Measurement expression: = 500[kg]  or  = 100[kW]  or  = 5
+                const measMatch = /=\s*(-?\d+(?:\.\d+)?)\s*(?:\[([^\]]*)\])?/.exec(headerText);
                 if (strMatch) {
                     properties["value"] = strMatch[1];
                 } else if (boolMatch) {
