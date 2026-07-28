@@ -175,10 +175,19 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
 
         // 4. Dependency relationships
         //    DependencyMeta: source() = first client, element() = first supplier
+        //    Fallback: use raw AST client/supplier references if meta API returns undefined
         if (ast.isDependency(node)) {
             const depMeta = node.$meta as any;
-            const srcQN: string | undefined = depMeta.source?.()?.qualifiedName;
-            const tgtQN: string | undefined = depMeta.element?.()?.qualifiedName;
+            let srcQN: string | undefined = depMeta.source?.()?.qualifiedName;
+            let tgtQN: string | undefined = depMeta.element?.()?.qualifiedName;
+
+            // Raw AST fallback: dependency { client: ref[], supplier: ref[] }
+            if (!srcQN || !tgtQN) {
+                const rawNode = node as any;
+                srcQN = srcQN ?? rawNode.client?.[0]?.ref?.$meta?.qualifiedName;
+                tgtQN = tgtQN ?? rawNode.supplier?.[0]?.ref?.$meta?.qualifiedName;
+            }
+
             if (srcQN && tgtQN) {
                 relationships.push({
                     id: nextId(),
