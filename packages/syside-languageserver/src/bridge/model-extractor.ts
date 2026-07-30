@@ -75,11 +75,16 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             if (!srcQN || !tgtQN) {
                 const text = (node as any).$cstNode?.text ?? "";
                 const ownerQN_ = (node as any).$meta?.owner?.()?.qualifiedName as string | undefined;
+                // "first X" — source element name (single word or dotted)
                 const firstMatch = /\bfirst\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
-                const thenMatch = /\bthen\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
-                if (ownerQN_ && thenMatch) {
+                // "then include 'X'", "then use case 'X'", or plain "then X"
+                // Must handle keywords (include, use case, perform) before the element name.
+                const thenComplex = /\bthen\s+(?:include|perform|use\s+case)\s+(?:'([^']+)'|"([^"]+)"|([\w][\w\s]*))/i.exec(text);
+                const thenSimple = /\bthen\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
+                const thenName = (thenComplex?.[1] ?? thenComplex?.[2] ?? thenComplex?.[3]?.trim() ?? thenSimple?.[1] ?? "").trim();
+                if (ownerQN_ && thenName) {
                     if (firstMatch) srcQN = `${ownerQN_}::${firstMatch[1].replace(/\./g, "::")}`;
-                    tgtQN = `${ownerQN_}::${thenMatch[1].replace(/\./g, "::")}`;
+                    tgtQN = `${ownerQN_}::${thenName}`;
                 }
             }
 
