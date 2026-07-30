@@ -97,24 +97,46 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         }
 
         // ── IncludeUseCaseUsage (use case include relationships) ──────────────
-        // `include 'enter vehicle'` creates an IncludeUseCaseUsage that is often
-        // anonymous (no declared name → no qualifiedName → dropped by the QN guard).
-        // Extract the include relationship here before the guard using allTypings().
+        // `include 'enter vehicle'` creates an IncludeUseCaseUsage. In Langium,
+        // Langium names the include feature after the referenced use case (its
+        // declaredName = the referenced use case name). The owning use case and the
+        // referenced use case are siblings in the same package. allTypings() returns
+        // the SysML stdlib UseCase, not the user use case — use declaredName instead.
         if (ast.isIncludeUseCaseUsage(node)) {
             const incMeta = (node as any).$meta as any;
-            // The owning use case is the semantic owner of this include feature
             const ownerQN_ = incMeta?.owner?.()?.qualifiedName as string | undefined;
-            // The included use case is the first typing of the include feature
-            const typings: any[] = incMeta?.allTypings?.() ?? [];
-            const includedQN: string | undefined = typings[0]?.qualifiedName;
-            if (ownerQN_ && includedQN && ownerQN_ !== includedQN) {
-                relationships.push({
-                    id: nextId(),
-                    kind: "dependency",
-                    sourceId: ownerQN_,
-                    targetId: includedQN,
-                    label: "include",
-                });
+            if (!ownerQN_) {
+                // skip — no owner
+            } else {
+                const declaredName: string | undefined = incMeta?.declaredName;
+                let includedQN: string | undefined;
+
+                if (declaredName && ownerQN_.includes("::")) {
+                    // Build sibling path: strip last segment (the use case name) to get package prefix
+                    const pkgPrefix = ownerQN_.split("::").slice(0, -1).join("::");
+                    includedQN = `${pkgPrefix}::${declaredName}`;
+                }
+
+                // CST fallback: parse "include 'name'" or "include name"
+                if (!includedQN) {
+                    const text = (node as any).$cstNode?.text ?? "";
+                    const m = /\binclude\s+(?:'([^']+)'|(\w[\w\s]*))/i.exec(text);
+                    const refName = (m?.[1] ?? m?.[2] ?? "").trim();
+                    if (refName && ownerQN_.includes("::")) {
+                        const pkgPrefix = ownerQN_.split("::").slice(0, -1).join("::");
+                        includedQN = `${pkgPrefix}::${refName}`;
+                    }
+                }
+
+                if (includedQN && includedQN !== ownerQN_) {
+                    relationships.push({
+                        id: nextId(),
+                        kind: "dependency",
+                        sourceId: ownerQN_,
+                        targetId: includedQN,
+                        label: "include",
+                    });
+                }
             }
         }
 
@@ -445,14 +467,18 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
     // ── ActorMembership: mark actor features with properties.isActor = true ─────
     // ActorMembership is a FeatureMembership (filtered by isMembership in the main
     // loop). Walk AST nodes to find them and stamp the owned element.
-    // Use $meta.element() — the correct API for membership metas (same as
-    // dependency extraction line above which uses depMeta.element().qualifiedName).
+    // Try every known API path — the Langium meta API for memberships is not
+    // fully consistent across versions.
     for (const node of doc.astNodes) {
         if ((node as any).$type !== "ActorMembership") continue;
-        const memberMeta = (node as any).$meta as any;
-        const actorQN: string | undefined = memberMeta?.element?.()?.qualifiedName;
-        if (!actorQN) continue;
-        const el = elements.find(e => e.id === actorQN);
+        const m = node as any;
+        const qn: string | undefined =
+            m.$meta?.element?.()?.qualifiedName      // FeatureMembershipMeta.element()
+            ?? m.$meta?.target?.()?.element?.()?.qualifiedName // via target chain
+            ?? m.$meta?.target?.()?.qualifiedName    // target() directly
+            ?? m.target?.ref?.$meta?.qualifiedName;  // raw AST ref
+        if (!qn) continue;
+        const el = elements.find(e => e.id === qn);
         if (el) (el.properties as Record<string, unknown>)["isActor"] = true;
     }
 
@@ -619,13 +645,13 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         delete (el.properties as any)["__superViews__"];
     }
 
-    // Deduplicate elements by qualified name. Langium may emit multiple anonymous
-    // internal features (e.g. ::earlierOccurrence, ::laterOccurrence — the successor/
-    // predecessor parameter features of every SuccessionAsUsage) that resolve to the
-    // same qualifiedName when the containing succession has no declared name. Multiple
-    // such elements with identical ids cause React key collisions in the model tree.
+    // Deduplicate and filter internal elements before returning.
+    // 1. Elements whose id starts with '::' are root-namespace anonymous KerML
+    //    internals (succession parameters like ::earlierOccurrence) — drop them.
+    // 2. Deduplicate by qualified name to guard against remaining duplicates.
     const seen = new Set<string>();
     const dedupedElements = elements.filter(el => {
+        if (el.id.startsWith("::")) return false;   // anonymous root-namespace internals
         if (seen.has(el.id)) return false;
         seen.add(el.id);
         return true;
