@@ -96,6 +96,28 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             }
         }
 
+        // ── IncludeUseCaseUsage (use case include relationships) ──────────────
+        // `include 'enter vehicle'` creates an IncludeUseCaseUsage that is often
+        // anonymous (no declared name → no qualifiedName → dropped by the QN guard).
+        // Extract the include relationship here before the guard using allTypings().
+        if (ast.isIncludeUseCaseUsage(node)) {
+            const incMeta = (node as any).$meta as any;
+            // The owning use case is the semantic owner of this include feature
+            const ownerQN_ = incMeta?.owner?.()?.qualifiedName as string | undefined;
+            // The included use case is the first typing of the include feature
+            const typings: any[] = incMeta?.allTypings?.() ?? [];
+            const includedQN: string | undefined = typings[0]?.qualifiedName;
+            if (ownerQN_ && includedQN && ownerQN_ !== includedQN) {
+                relationships.push({
+                    id: nextId(),
+                    kind: "dependency",
+                    sourceId: ownerQN_,
+                    targetId: includedQN,
+                    label: "include",
+                });
+            }
+        }
+
         // ── Transitions (state machine edges) ─────────────────────────────────
         // TransitionUsage nodes may be anonymous. We extract the transition
         // relationship for ALL transition nodes here (named ones get element
@@ -423,10 +445,12 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
     // ── ActorMembership: mark actor features with properties.isActor = true ─────
     // ActorMembership is a FeatureMembership (filtered by isMembership in the main
     // loop). Walk AST nodes to find them and stamp the owned element.
+    // Use $meta.element() — the correct API for membership metas (same as
+    // dependency extraction line above which uses depMeta.element().qualifiedName).
     for (const node of doc.astNodes) {
         if ((node as any).$type !== "ActorMembership") continue;
-        const targetEl = (node as any).$meta?.target?.()?.element?.();
-        const actorQN: string | undefined = targetEl?.qualifiedName;
+        const memberMeta = (node as any).$meta as any;
+        const actorQN: string | undefined = memberMeta?.element?.()?.qualifiedName;
         if (!actorQN) continue;
         const el = elements.find(e => e.id === actorQN);
         if (el) (el.properties as Record<string, unknown>)["isActor"] = true;
