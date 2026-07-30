@@ -75,15 +75,24 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             if (!srcQN || !tgtQN) {
                 const text = (node as any).$cstNode?.text ?? "";
                 const ownerQN_ = (node as any).$meta?.owner?.()?.qualifiedName as string | undefined;
-                // "first X" — source element name (single word or dotted)
-                const firstMatch = /\bfirst\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
-                // "then include 'X'", "then use case 'X'", or plain "then X"
-                // Must handle keywords (include, use case, perform) before the element name.
+
+                // "first 'name with spaces'" or "first plainName"
+                const firstQuoted = /\bfirst\s+(?:'([^']+)'|"([^"]+)")/i.exec(text);
+                const firstSimple = /\bfirst\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
+                const firstName = (firstQuoted?.[1] ?? firstQuoted?.[2] ?? firstSimple?.[1] ?? "").trim();
+
+                // "then include 'X'", "then use case 'X'", "then 'name with spaces'", or "then plainName"
                 const thenComplex = /\bthen\s+(?:include|perform|use\s+case)\s+(?:'([^']+)'|"([^"]+)"|([\w][\w\s]*))/i.exec(text);
+                const thenQuoted = /\bthen\s+(?:'([^']+)'|"([^"]+)")/i.exec(text);
                 const thenSimple = /\bthen\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
-                const thenName = (thenComplex?.[1] ?? thenComplex?.[2] ?? thenComplex?.[3]?.trim() ?? thenSimple?.[1] ?? "").trim();
+                const thenName = (
+                    thenComplex?.[1] ?? thenComplex?.[2] ?? thenComplex?.[3]?.trim() ??
+                    thenQuoted?.[1] ?? thenQuoted?.[2] ??
+                    thenSimple?.[1] ?? ""
+                ).trim();
+
                 if (ownerQN_ && thenName) {
-                    if (firstMatch) srcQN = `${ownerQN_}::${firstMatch[1].replace(/\./g, "::")}`;
+                    if (firstName) srcQN = `${ownerQN_}::${firstName}`;
                     tgtQN = `${ownerQN_}::${thenName}`;
                 }
             }
