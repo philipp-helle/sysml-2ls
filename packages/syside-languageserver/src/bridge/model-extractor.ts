@@ -381,20 +381,46 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
                 }
             }
 
-            // Fallback for BindingConnectorAsUsage: parse "bind X = Y" from CST
+            // Fallback for BindingConnectorAsUsage.
+            // Handles quoted action names: bind 'generate torque'.fuelCmd = fuelCmd
+            // Also handles plain: bind eng.power = carPower
             if ((!srcQN || !tgtQN) && ast.isBindingConnectorAsUsage(node) && ownerQN) {
-                const bindMatch = /\bbind\s+([\w]+(?:\.[\w]+)*)\s*=\s*([\w]+(?:\.[\w]+)*)/i.exec(bodyText);
-                if (bindMatch) {
-                    const toQN = (path: string) => `${ownerQN}::${path.replace(/\./g, "::")}`;
-                    srcQN = toQN(bindMatch[1]);
-                    tgtQN = toQN(bindMatch[2]);
+                const NAME = "(?:'([^']+)'|(\\w+))";
+                const ATTR = `${NAME}(?:\\.(\\w+))?`;
+                const bindRe = new RegExp(`\\bbind\\s+${ATTR}\\s*=\\s*${ATTR}`, "i");
+                const bm = bindRe.exec(bodyText);
+                if (bm) {
+                    const path = (quoted: string|undefined, plain: string|undefined, attr: string|undefined) =>
+                        ownerQN + "::" + (quoted ?? plain ?? "") + (attr ? "::" + attr : "");
+                    srcQN = path(bm[1], bm[2], bm[3]);
+                    tgtQN = path(bm[4], bm[5], bm[6]);
+                }
+            }
+
+            // CST fallback for FlowUsage / SuccessionFlowUsage.
+            // Pattern: flow 'Action Name'.param to 'Other Action'.param
+            // (relatedFeatures() often returns [] when Langium can't resolve quoted names)
+            if ((!srcQN || !tgtQN) && ownerQN) {
+                const NAME2 = "(?:'([^']+)'|(\\w+))";
+                const flowRe = new RegExp(`\\bflow\\s+${NAME2}\\.(\\w+)\\s+to\\s+${NAME2}\\.(\\w+)`, "i");
+                const fm = flowRe.exec(bodyText);
+                if (fm) {
+                    srcQN = `${ownerQN}::${fm[1] ?? fm[2]}::${fm[3]}`;
+                    tgtQN = `${ownerQN}::${fm[4] ?? fm[5]}::${fm[6]}`;
                 }
             }
 
             if (srcQN && tgtQN) {
+                // Emit 'flow' for FlowUsage/SuccessionFlowUsage so the frontend
+                // can render them as dashed item-flow edges (distinct from connections).
+                const nodeType: string = (node as any).$type ?? "";
+                const isFlowKind = nodeType === "FlowUsage" || nodeType === "SuccessionFlowUsage"
+                    || nodeType === "FlowConnectionUsage" || nodeType === "SuccessionFlowConnectionUsage";
                 relationships.push({
                     id: nextId(),
-                    kind: ast.isBindingConnectorAsUsage(node) ? "binding" : "connection",
+                    kind: ast.isBindingConnectorAsUsage(node)
+                        ? "binding"
+                        : isFlowKind ? "flow" : "connection",
                     sourceId: srcQN,
                     targetId: tgtQN,
                     label: (meta as any).declaredName ?? null,
@@ -476,6 +502,24 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
                 });
             }
         }
+    }
+
+    // ── ParameterMembership: stamp properties.direction on owned parameter features ─
+    // ParameterMembership is a FeatureMembership (filtered by isMembership). Walk
+    // AST separately to extract direction ('in'|'out'|'inout') from each parameter.
+    // This enables activity diagrams to display input/output pins on action nodes.
+    for (const node of doc.astNodes) {
+        if ((node as any).$type !== "ParameterMembership") continue;
+        const pm = node as any;
+        const direction = pm.direction as string | undefined; // 'in' | 'out' | 'inout' | undefined
+        if (!direction) continue;
+        const memberMeta = pm.$meta as any;
+        const paramQN: string | undefined =
+            memberMeta?.element?.()?.qualifiedName
+            ?? pm.$meta?.target?.()?.element?.()?.qualifiedName;
+        if (!paramQN) continue;
+        const el = elements.find(e => e.id === paramQN);
+        if (el) (el.properties as Record<string, unknown>)["direction"] = direction;
     }
 
     // ── ActorMembership: mark actor features with properties.isActor = true ─────
