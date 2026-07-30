@@ -420,6 +420,18 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         }
     }
 
+    // ── ActorMembership: mark actor features with properties.isActor = true ─────
+    // ActorMembership is a FeatureMembership (filtered by isMembership in the main
+    // loop). Walk AST nodes to find them and stamp the owned element.
+    for (const node of doc.astNodes) {
+        if ((node as any).$type !== "ActorMembership") continue;
+        const targetEl = (node as any).$meta?.target?.()?.element?.();
+        const actorQN: string | undefined = targetEl?.qualifiedName;
+        if (!actorQN) continue;
+        const el = elements.find(e => e.id === actorQN);
+        if (el) (el.properties as Record<string, unknown>)["isActor"] = true;
+    }
+
     // ── Entry/Do/Exit actions for StateUsage/StateDefinition ──────────────────
     // StateSubactionMembership is a FeatureMembership (filtered by isMembership in the
     // main loop). Walk AST nodes separately to collect them.
