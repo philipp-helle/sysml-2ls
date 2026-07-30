@@ -63,6 +63,66 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         if (ast.isSpecialization(node)) continue;
         if (ast.isAnnotation(node)) continue;
 
+        // ── Succession (control flow between actions) ─────────────────────────
+        // SuccessionAsUsage nodes are often anonymous (no qualifiedName) so
+        // we extract their relationships before the qualifiedName guard.
+        if (ast.isSuccessionAsUsage(node)) {
+            const connMeta = (node as any).$meta as any;
+            const related: any[] = connMeta.relatedFeatures?.() ?? [];
+            let srcQN: string | undefined = related[0]?.qualifiedName;
+            let tgtQN: string | undefined = related[1]?.qualifiedName;
+
+            if (!srcQN || !tgtQN) {
+                const text = (node as any).$cstNode?.text ?? "";
+                const ownerQN_ = (node as any).$meta?.owner?.()?.qualifiedName as string | undefined;
+                const firstMatch = /\bfirst\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
+                const thenMatch = /\bthen\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
+                if (ownerQN_ && thenMatch) {
+                    if (firstMatch) srcQN = `${ownerQN_}::${firstMatch[1].replace(/\./g, "::")}`;
+                    tgtQN = `${ownerQN_}::${thenMatch[1].replace(/\./g, "::")}`;
+                }
+            }
+
+            if (srcQN && tgtQN) {
+                const text = (node as any).$cstNode?.text ?? "";
+                const guardMatch = /\bif\s+([^\n;{]+?)(?=\s+then\b|\s*;)/i.exec(text);
+                relationships.push({
+                    id: nextId(),
+                    kind: "succession",
+                    sourceId: srcQN,
+                    targetId: tgtQN,
+                    label: guardMatch?.[1]?.trim() ?? null,
+                });
+            }
+        }
+
+        // ── Transitions (state machine edges) ─────────────────────────────────
+        // TransitionUsage nodes may be anonymous. We extract the transition
+        // relationship for ALL transition nodes here (named ones get element
+        // extraction below too, but relationship is captured here for all).
+        if (ast.isTransitionUsage(node)) {
+            const text = (node as any).$cstNode?.text ?? "";
+            const ownerQN_ = (node as any).$meta?.owner?.()?.qualifiedName as string | undefined;
+            if (ownerQN_) {
+                const firstMatch = /\bfirst\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
+                const thenMatch = /\bthen\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
+                if (thenMatch) {
+                    const toQN = (path: string) => `${ownerQN_}::${path.replace(/\./g, "::")}`;
+                    const srcQN = firstMatch ? toQN(firstMatch[1]) : undefined;
+                    const tgtQN = toQN(thenMatch[1]);
+                    if (srcQN) {
+                        relationships.push({
+                            id: nextId(),
+                            kind: "transition",
+                            sourceId: srcQN,
+                            targetId: tgtQN,
+                            label: null,
+                        });
+                    }
+                }
+            }
+        }
+
         const meta = node.$meta;
         if (!meta) continue;
 
@@ -169,6 +229,17 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             doc: docText,
         });
 
+        // Enrich TransitionUsage elements with guard/trigger/effect from CST text
+        if (ast.isTransitionUsage(node)) {
+            const lastEl = elements[elements.length - 1];
+            const guardMatch = /\bif\s+([^\n;{]+?)(?=\s+(?:then|accept|do)\b|\s*;)/i.exec(bodyText);
+            const acceptMatch = /\baccept\s+([\w:]+)/i.exec(bodyText);
+            const doMatch = /\bdo\s+([\w:]+(?:\.[\w:]+)*)/i.exec(bodyText);
+            if (guardMatch) (lastEl.properties as any)["guard"] = guardMatch[1].trim();
+            if (acceptMatch) (lastEl.properties as any)["trigger"] = acceptMatch[1];
+            if (doMatch) (lastEl.properties as any)["effect"] = doMatch[1];
+        }
+
         // ── Relationships ──────────────────────────────────────────────────
 
         // 1. Specializations: subclassification, subsetting, redefinition
@@ -252,6 +323,16 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
                 }
             }
 
+            // Fallback for BindingConnectorAsUsage: parse "bind X = Y" from CST
+            if ((!srcQN || !tgtQN) && ast.isBindingConnectorAsUsage(node) && ownerQN) {
+                const bindMatch = /\bbind\s+([\w]+(?:\.[\w]+)*)\s*=\s*([\w]+(?:\.[\w]+)*)/i.exec(bodyText);
+                if (bindMatch) {
+                    const toQN = (path: string) => `${ownerQN}::${path.replace(/\./g, "::")}`;
+                    srcQN = toQN(bindMatch[1]);
+                    tgtQN = toQN(bindMatch[2]);
+                }
+            }
+
             if (srcQN && tgtQN) {
                 relationships.push({
                     id: nextId(),
@@ -285,12 +366,22 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             }
         }
 
-        // 6. Requirement satisfaction
+        // 6. Requirement satisfaction and verification
         if (ast.isSatisfyRequirementUsage(node)) {
             const connMeta = node.$meta as any;
             const related: any[] = connMeta.relatedFeatures?.() ?? [];
-            const srcQN: string | undefined = related[0]?.qualifiedName;
-            const tgtQN: string | undefined = related[1]?.qualifiedName;
+            let srcQN: string | undefined = related[0]?.qualifiedName;
+            let tgtQN: string | undefined = related[1]?.qualifiedName;
+
+            // CST fallback: "satisfy <requirementRef>" — owner is the satisfying subject
+            if (!tgtQN && ownerQN) {
+                const satisfyMatch = /\bsatisfy\s+([\w:]+)/i.exec(bodyText);
+                if (satisfyMatch) {
+                    srcQN = srcQN ?? ownerQN;
+                    tgtQN = `${ownerQN}::${satisfyMatch[1]}`;
+                }
+            }
+
             if (srcQN && tgtQN) {
                 relationships.push({
                     id: nextId(),
@@ -301,6 +392,65 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
                 });
             }
         }
+
+        // 7. Requirement verification (verify relationship — previously unimplemented)
+        if ((node as any).$type === "VerifyRequirementUsage") {
+            const connMeta = node.$meta as any;
+            const related: any[] = connMeta.relatedFeatures?.() ?? [];
+            let srcQN: string | undefined = related[0]?.qualifiedName;
+            let tgtQN: string | undefined = related[1]?.qualifiedName;
+
+            if (!tgtQN && ownerQN) {
+                const verifyMatch = /\bverify\s+([\w:]+)/i.exec(bodyText);
+                if (verifyMatch) {
+                    srcQN = srcQN ?? ownerQN;
+                    tgtQN = `${ownerQN}::${verifyMatch[1]}`;
+                }
+            }
+
+            if (srcQN && tgtQN) {
+                relationships.push({
+                    id: nextId(),
+                    kind: "verify",
+                    sourceId: srcQN,
+                    targetId: tgtQN,
+                    label: null,
+                });
+            }
+        }
+    }
+
+    // ── Entry/Do/Exit actions for StateUsage/StateDefinition ──────────────────
+    // StateSubactionMembership is a FeatureMembership (filtered by isMembership in the
+    // main loop). Walk AST nodes separately to collect them.
+    const stateSubactions = new Map<string, { entry: string[]; do: string[]; exit: string[] }>();
+    for (const node of doc.astNodes) {
+        if ((node as any).$type !== "StateSubactionMembership") continue;
+        const membership = node as any;
+        const kind: string = membership.kind as string; // 'entry' | 'do' | 'exit'
+        const ownerQN_ = membership.$meta?.owner?.()?.qualifiedName as string | undefined;
+        if (!ownerQN_) continue;
+        // The owned action's name/qualifiedName
+        const targetEl = membership.$meta?.target?.()?.element?.();
+        const actionLabel: string =
+            (targetEl?.declaredName as string | undefined) ??
+            (targetEl?.qualifiedName as string | undefined)?.split("::").pop() ??
+            kind;
+        if (!stateSubactions.has(ownerQN_)) {
+            stateSubactions.set(ownerQN_, { entry: [], do: [], exit: [] });
+        }
+        const bucket = stateSubactions.get(ownerQN_)!;
+        if (kind === "entry") bucket.entry.push(actionLabel);
+        else if (kind === "do") bucket.do.push(actionLabel);
+        else if (kind === "exit") bucket.exit.push(actionLabel);
+    }
+    for (const el of elements) {
+        if (el.kind !== "StateUsage" && el.kind !== "StateDefinition" && el.kind !== "ExhibitStateUsage") continue;
+        const sub = stateSubactions.get(el.id);
+        if (!sub) continue;
+        if (sub.entry.length > 0) (el.properties as Record<string, unknown>)["entryActions"] = sub.entry;
+        if (sub.do.length > 0) (el.properties as Record<string, unknown>)["doActions"] = sub.do;
+        if (sub.exit.length > 0) (el.properties as Record<string, unknown>)["exitActions"] = sub.exit;
     }
 
     // ── Spatial geometry post-processing ──────────────────────────────────
@@ -433,5 +583,17 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         delete (el.properties as any)["__superViews__"];
     }
 
-    return { elements, relationships };
+    // Deduplicate elements by qualified name. Langium may emit multiple anonymous
+    // internal features (e.g. ::earlierOccurrence, ::laterOccurrence — the successor/
+    // predecessor parameter features of every SuccessionAsUsage) that resolve to the
+    // same qualifiedName when the containing succession has no declared name. Multiple
+    // such elements with identical ids cause React key collisions in the model tree.
+    const seen = new Set<string>();
+    const dedupedElements = elements.filter(el => {
+        if (seen.has(el.id)) return false;
+        seen.add(el.id);
+        return true;
+    });
+
+    return { elements: dedupedElements, relationships };
 }
