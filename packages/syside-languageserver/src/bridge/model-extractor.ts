@@ -398,15 +398,26 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             }
 
             // CST fallback for FlowUsage / SuccessionFlowUsage.
-            // Pattern: flow 'Action Name'.param to 'Other Action'.param
-            // (relatedFeatures() often returns [] when Langium can't resolve quoted names)
+            // The 'flow' keyword may be in the parent membership text, not the
+            // FlowUsage node's own CST. Try two patterns:
+            //   a) "flow 'X'.p to 'Y'.p"  (flow keyword present)
+            //   b) "'X'.p to 'Y'.p" or "X.p to Y.p"  (no flow keyword — just paths)
             if ((!srcQN || !tgtQN) && ownerQN) {
-                const NAME2 = "(?:'([^']+)'|(\\w+))";
-                const flowRe = new RegExp(`\\bflow\\s+${NAME2}\\.(\\w+)\\s+to\\s+${NAME2}\\.(\\w+)`, "i");
-                const fm = flowRe.exec(bodyText);
+                const NAME2 = "(?:'([^']+)'|(\\w[\\w\\s]*))";
+                // Pattern a: with 'flow' keyword
+                const flowA = new RegExp(`\\bflow\\s+${NAME2}\\.(\\w+)\\s+to\\s+${NAME2}\\.(\\w+)`, "i");
+                // Pattern b: without keyword — two dotted paths separated by 'to'
+                const flowB = new RegExp(`(?:'([^']+)'|(\\w+))\\.(\\w+)\\s+to\\s+(?:'([^']+)'|(\\w+))\\.(\\w+)`, "i");
+                const fm = flowA.exec(bodyText) ?? flowB.exec(bodyText);
                 if (fm) {
-                    srcQN = `${ownerQN}::${fm[1] ?? fm[2]}::${fm[3]}`;
-                    tgtQN = `${ownerQN}::${fm[4] ?? fm[5]}::${fm[6]}`;
+                    const isA = flowA.exec(bodyText) !== null;
+                    if (isA) {
+                        srcQN = `${ownerQN}::${fm[1] ?? fm[2]?.trim()}::${fm[3]}`;
+                        tgtQN = `${ownerQN}::${fm[4] ?? fm[5]?.trim()}::${fm[6]}`;
+                    } else {
+                        srcQN = `${ownerQN}::${fm[1] ?? fm[2]}::${fm[3]}`;
+                        tgtQN = `${ownerQN}::${fm[4] ?? fm[5]}::${fm[6]}`;
+                    }
                 }
             }
 
@@ -504,21 +515,18 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         }
     }
 
-    // ── ParameterMembership: stamp properties.direction on owned parameter features ─
-    // ParameterMembership is a FeatureMembership (filtered by isMembership). Walk
-    // AST separately to extract direction ('in'|'out'|'inout') from each parameter.
-    // This enables activity diagrams to display input/output pins on action nodes.
+    // ── Feature direction: stamp properties.direction on all directional features ──
+    // `direction` (in/out/inout) is a property on the Feature AST node itself, not
+    // on the ParameterMembership that owns it. Walk all Feature nodes and stamp any
+    // that have a non-empty direction. This enables activity diagrams to show
+    // input/output pin squares on action node boundaries.
     for (const node of doc.astNodes) {
-        if ((node as any).$type !== "ParameterMembership") continue;
-        const pm = node as any;
-        const direction = pm.direction as string | undefined; // 'in' | 'out' | 'inout' | undefined
-        if (!direction) continue;
-        const memberMeta = pm.$meta as any;
-        const paramQN: string | undefined =
-            memberMeta?.element?.()?.qualifiedName
-            ?? pm.$meta?.target?.()?.element?.()?.qualifiedName;
-        if (!paramQN) continue;
-        const el = elements.find(e => e.id === paramQN);
+        if (!ast.isFeature(node)) continue;
+        const direction = (node as any).direction as string | undefined;
+        if (!direction || direction === "none" || direction === "") continue;
+        const qn = (node as any).$meta?.qualifiedName as string | undefined;
+        if (!qn) continue;
+        const el = elements.find(e => e.id === qn);
         if (el) (el.properties as Record<string, unknown>)["direction"] = direction;
     }
 
