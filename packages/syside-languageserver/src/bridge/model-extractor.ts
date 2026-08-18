@@ -622,10 +622,21 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         if (!ownerQN_) continue;
         // The owned action's name/qualifiedName
         const targetEl = membership.$meta?.target?.()?.element?.();
-        const actionLabel: string =
+        let actionLabel: string =
             (targetEl?.declaredName as string | undefined) ??
             (targetEl?.qualifiedName as string | undefined)?.split("::").pop() ??
             kind;
+
+        // CST fallback: for `entry 'perform self test';` the owned feature is an
+        // anonymous PerformActionUsage with no declared name — parse the quoted or
+        // plain action reference from the membership's source text instead.
+        if (!actionLabel || actionLabel === kind) {
+            const cstText = (membership as any).$cstNode?.text ?? "";
+            const refRe = /\b(?:entry|do|exit)\s+(?:'([^']+)'|"([^"]+)"|([\w]+(?:\s+[\w]+)*))/i;
+            const m = refRe.exec(cstText);
+            const parsed = (m?.[1] ?? m?.[2] ?? m?.[3] ?? "").trim();
+            if (parsed) actionLabel = parsed;
+        }
         if (!stateSubactions.has(ownerQN_)) {
             stateSubactions.set(ownerQN_, { entry: [], do: [], exit: [] });
         }
