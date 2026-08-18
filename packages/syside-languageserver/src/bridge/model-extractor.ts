@@ -768,12 +768,25 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
     }
 
     // Deduplicate and filter internal elements before returning.
-    // 1. Elements whose id starts with '::' are root-namespace anonymous KerML
-    //    internals (succession parameters like ::earlierOccurrence) — drop them.
-    // 2. Deduplicate by qualified name to guard against remaining duplicates.
+    // 1. Root-namespace anonyms (id starts with '::') — drop.
+    // 2. Base KerML types that have no meaning in SysML diagrams — drop.
+    //    These appear as parameters of named transitions (TransitionUsage owns
+    //    earlierOccurrence/laterOccurrence/guard/trigger features) and would
+    //    pollute the Interconnection and other views.
+    // 3. Deduplicate by qualified name.
+    const INTERNAL_KINDS = new Set([
+        "Feature", "FeatureChildExpression", "FeatureChainExpression",
+        "Expression", "BooleanExpression", "LiteralBoolean",
+        "LiteralNumber", "LiteralString", "LiteralInfinity", "NullExpression",
+        "InvocationExpression", "OperatorExpression", "SelectExpression",
+        "CollectExpression", "IndexExpression", "MetadataAccessExpression",
+        "TriggerInvocationExpression", "ConstructorExpression",
+        "Step", "Behavior", "Interaction",
+    ]);
     const seen = new Set<string>();
     const dedupedElements = elements.filter(el => {
-        if (el.id.startsWith("::")) return false;   // anonymous root-namespace internals
+        if (el.id.startsWith("::")) return false;          // root-namespace anonyms
+        if (INTERNAL_KINDS.has(el.kind)) return false;     // base KerML internals
         if (seen.has(el.id)) return false;
         seen.add(el.id);
         return true;
