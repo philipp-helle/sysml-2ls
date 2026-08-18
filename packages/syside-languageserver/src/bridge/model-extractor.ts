@@ -112,6 +112,37 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
                     const siblingState = lastStateByParent.get(ownerQN_);
                     if (siblingState && siblingState !== tgtQN) srcQN = siblingState;
                 }
+
+                // Synthesize InitialNodeUsage for the built-in 'start' snapshot
+                // (`first start then X` is the activity-diagram equivalent of `entry; then X`).
+                // If no element exists for ownerQN_::start, replace it with a synthetic initial node.
+                if (srcQN && firstName === "start" && !elements.find(e => e.id === srcQN)) {
+                    const initId = `${ownerQN_}::<initial>`;
+                    if (!elements.find(e => e.id === initId)) {
+                        elements.push({
+                            id: initId, kind: "InitialNodeUsage", name: "<initial>",
+                            qualifiedName: initId, parentId: ownerQN_ ?? null,
+                            isAbstract: false, isLibraryElement: false,
+                            properties: {} as Record<string, string|number|boolean|null>, doc: null,
+                        });
+                    }
+                    srcQN = initId;
+                }
+
+                // Synthesize AcceptDoneActionUsage for the built-in 'done' snapshot
+                // (`then done` marks the end of an activity).
+                if (tgtQN && thenName === "done" && !elements.find(e => e.id === tgtQN)) {
+                    const finalId = `${ownerQN_}::<final>`;
+                    if (!elements.find(e => e.id === finalId)) {
+                        elements.push({
+                            id: finalId, kind: "AcceptDoneActionUsage", name: "<final>",
+                            qualifiedName: finalId, parentId: ownerQN_ ?? null,
+                            isAbstract: false, isLibraryElement: false,
+                            properties: {} as Record<string, string|number|boolean|null>, doc: null,
+                        });
+                    }
+                    tgtQN = finalId;
+                }
             }
 
             if (srcQN && tgtQN) {
