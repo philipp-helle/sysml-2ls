@@ -10,6 +10,11 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
 
     const nextId = (): string => `rel-${relId++}`;
 
+    // lastStateByParent: tracks the most recently seen StateUsage/ExhibitStateUsage
+    // within each parent state body, used to infer the implicit source of shorthand
+    // transitions (accept X then Y without a 'first' clause).
+    const lastStateByParent = new Map<string, string>(); // parentQN → last seen state QN
+
     for (const node of doc.astNodes) {
         // ── Dependency relationships extracted EARLY ───────────────────────
         // Dependency nodes may have no declared name (e.g. `dependency Battery to Engine`)
@@ -95,6 +100,12 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
                     if (firstName) srcQN = `${ownerQN_}::${firstName}`;
                     tgtQN = `${ownerQN_}::${thenName}`;
                 }
+
+                // Inside state bodies, if still no srcQN, try previous sibling state
+                if ((!srcQN || srcQN.includes("::earlierOccurrence")) && tgtQN && ownerQN_) {
+                    const siblingState = lastStateByParent.get(ownerQN_);
+                    if (siblingState && siblingState !== tgtQN) srcQN = siblingState;
+                }
             }
 
             if (srcQN && tgtQN) {
@@ -155,28 +166,52 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         }
 
         // ── Transitions (state machine edges) ─────────────────────────────────
-        // TransitionUsage nodes may be anonymous. We extract the transition
-        // relationship for ALL transition nodes here (named ones get element
-        // extraction below too, but relationship is captured here for all).
+        // TransitionUsage nodes may be anonymous. Extract transition rels here for
+        // ALL transitions — named ones also get element extraction below.
+        // Handles: explicit "first X then Y", shorthand "accept T then Y" (implicit
+        // source = previous sibling state), and entry "then Y" (synthesized initial).
         if (ast.isTransitionUsage(node)) {
             const text = (node as any).$cstNode?.text ?? "";
             const ownerQN_ = (node as any).$meta?.owner?.()?.qualifiedName as string | undefined;
             if (ownerQN_) {
-                const firstMatch = /\bfirst\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
-                const thenMatch = /\bthen\s+([\w]+(?:\.[\w]+)*)/i.exec(text);
-                if (thenMatch) {
-                    const toQN = (path: string) => `${ownerQN_}::${path.replace(/\./g, "::")}`;
-                    const srcQN = firstMatch ? toQN(firstMatch[1]) : undefined;
-                    const tgtQN = toQN(thenMatch[1]);
-                    if (srcQN) {
-                        relationships.push({
-                            id: nextId(),
-                            kind: "transition",
-                            sourceId: srcQN,
-                            targetId: tgtQN,
-                            label: null,
-                        });
+                // Both first and then support quoted names like 'State Name'
+                const firstRe = /\bfirst\s+(?:'([^']+)'|"([^"]+)"|([\w]+(?:\.[\w]+)*))/i;
+                const thenRe  = /\bthen\s+(?:'([^']+)'|"([^"]+)"|([\w]+(?:\.[\w]+)*))/i;
+                const firstM  = firstRe.exec(text);
+                const thenM   = thenRe.exec(text);
+                const firstName = (firstM?.[1] ?? firstM?.[2] ?? firstM?.[3] ?? "").trim();
+                const thenName  = (thenM?.[1]  ?? thenM?.[2]  ?? thenM?.[3]  ?? "").trim();
+
+                if (thenName) {
+                    const toQN = (name: string) => `${ownerQN_}::${name}`;
+                    let srcQN: string | undefined = firstName ? toQN(firstName) : undefined;
+
+                    // Shorthand: no 'first' clause → source = previous sibling state
+                    if (!srcQN) srcQN = lastStateByParent.get(ownerQN_);
+
+                    // Entry shorthand: no prior sibling state either → synthesize initial node
+                    if (!srcQN) {
+                        const initId = `${ownerQN_}::<initial>`;
+                        if (!elements.find(e => e.id === initId)) {
+                            elements.push({
+                                id: initId, kind: "InitialNodeUsage", name: "<initial>",
+                                qualifiedName: initId, parentId: ownerQN_,
+                                isAbstract: false, isLibraryElement: false,
+                                properties: {} as Record<string, string|number|boolean|null>,
+                                doc: null,
+                            });
+                        }
+                        srcQN = initId;
                     }
+
+                    const tgtQN = toQN(thenName);
+                    relationships.push({
+                        id: nextId(),
+                        kind: "transition",
+                        sourceId: srcQN,
+                        targetId: tgtQN,
+                        label: null,
+                    });
                 }
             }
         }
@@ -253,6 +288,14 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         const filterMatch = /filter\s+@([\w:]+)/i.exec(bodyText);
         if (filterMatch) properties["filter"] = filterMatch[1];
 
+        // Stamp isParallel for parallel state usages
+        if (node.$type === "StateUsage") {
+            const headerText = bodyText.split("{")[0];
+            if (/\bparallel\b/i.test(headerText)) {
+                (properties as any)["isParallel"] = true;
+            }
+        }
+
         // Store raw CST text for geometry post-processing (removed before returning)
         if (bodyText) (properties as any)["__cstText__"] = bodyText;
 
@@ -287,15 +330,28 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             doc: docText,
         });
 
+        // Track last-seen state within its parent for shorthand transition inference
+        if (ast.isStateUsage(node) || ast.isExhibitStateUsage(node)) {
+            const ownerMeta_ = (meta as any).owner?.();
+            const pQN = ownerMeta_?.qualifiedName as string | undefined;
+            if (pQN && qualifiedName && pQN !== qualifiedName) {
+                lastStateByParent.set(pQN, qualifiedName);
+            }
+        }
+
         // Enrich TransitionUsage elements with guard/trigger/effect from CST text
         if (ast.isTransitionUsage(node)) {
             const lastEl = elements[elements.length - 1];
+            // Guard: "if condition"
             const guardMatch = /\bif\s+([^\n;{]+?)(?=\s+(?:then|accept|do)\b|\s*;)/i.exec(bodyText);
-            const acceptMatch = /\baccept\s+([\w:]+)/i.exec(bodyText);
+            // Trigger: "accept 'Quoted Signal'" or "accept Signal"
+            const acceptMatch = /\baccept\s+(?:'([^']+)'|"([^"]+)"|([\w:]+))/i.exec(bodyText);
+            // Effect: "do actionName"
             const doMatch = /\bdo\s+([\w:]+(?:\.[\w:]+)*)/i.exec(bodyText);
-            if (guardMatch) (lastEl.properties as any)["guard"] = guardMatch[1].trim();
-            if (acceptMatch) (lastEl.properties as any)["trigger"] = acceptMatch[1];
-            if (doMatch) (lastEl.properties as any)["effect"] = doMatch[1];
+            const trigger = acceptMatch ? (acceptMatch[1] ?? acceptMatch[2] ?? acceptMatch[3] ?? "").trim() : undefined;
+            if (guardMatch) (lastEl.properties as any)["guard"]   = guardMatch[1].trim();
+            if (trigger)    (lastEl.properties as any)["trigger"] = trigger;
+            if (doMatch)    (lastEl.properties as any)["effect"]  = doMatch[1];
         }
 
         // ── Relationships ──────────────────────────────────────────────────
