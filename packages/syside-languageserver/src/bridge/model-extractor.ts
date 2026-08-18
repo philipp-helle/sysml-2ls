@@ -68,6 +68,12 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         if (ast.isSpecialization(node)) continue;
         if (ast.isAnnotation(node)) continue;
 
+        // Skip elements owned by TransitionFeatureMembership — these are internal
+        // components of TransitionUsage (e.g. 'accepter': AcceptActionUsage for the
+        // trigger, 'effect': SendActionUsage for the effect, 'guard' expression).
+        // They have qualified names but are not meaningful diagram elements.
+        if ((node as any).$container?.$type === "TransitionFeatureMembership") continue;
+
         // ── Succession (control flow between actions) ─────────────────────────
         // SuccessionAsUsage nodes are often anonymous (no qualifiedName) so
         // we extract their relationships before the qualifiedName guard.
