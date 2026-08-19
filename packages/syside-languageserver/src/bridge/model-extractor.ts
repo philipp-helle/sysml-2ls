@@ -253,6 +253,74 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
             }
         }
 
+        // ── Anonymous flow connections and binding connectors ─────────────────
+        // FlowConnectionUsage and BindingConnectorAsUsage inside action bodies are
+        // often anonymous (no qualifiedName), so they are filtered out by the guard
+        // below before the connection handler (lines 450-533) can run.
+        // Handle them here — same logic as the post-guard connection handler but
+        // using ownerQN_ and cstText_ sourced before the guard.
+        // Named connection/binding elements (with qualifiedName) are handled in the
+        // post-guard section and skipped here to avoid duplicate relationships.
+        if (
+            ((ast.isConnectionUsage(node) && !ast.isAllocationUsage(node)) ||
+             ast.isBindingConnectorAsUsage(node)) &&
+            !(node.$meta as any)?.qualifiedName  // anonymous only — named handled below
+        ) {
+            const connMeta_ = (node.$meta as any);
+            const ownerQN_ = connMeta_?.owner?.()?.qualifiedName as string | undefined;
+            const cstText_ = (node as any).$cstNode?.text ?? "";
+
+            const related_: any[] = connMeta_?.relatedFeatures?.() ?? [];
+            let srcQN_: string | undefined = related_[0]?.qualifiedName;
+            let tgtQN_: string | undefined = related_[1]?.qualifiedName;
+
+            // Binding fallback: 'bind X.p = Y.p' or 'bind X.p = p'
+            if ((!srcQN_ || !tgtQN_) && ast.isBindingConnectorAsUsage(node) && ownerQN_) {
+                const NAME_ = "(?:'([^']+)'|(\\w+))";
+                const ATTR_ = `${NAME_}(?:\\.(\\w+))?`;
+                const bm_ = new RegExp(`\\bbind\\s+${ATTR_}\\s*=\\s*${ATTR_}`, "i").exec(cstText_);
+                if (bm_) {
+                    const path_ = (q: string|undefined, p: string|undefined, a: string|undefined) =>
+                        ownerQN_ + "::" + (q ?? p ?? "") + (a ? "::" + a : "");
+                    srcQN_ = path_(bm_[1], bm_[2], bm_[3]);
+                    tgtQN_ = path_(bm_[4], bm_[5], bm_[6]);
+                }
+            }
+
+            // Flow fallback: 'flow X.p to Y.p' (with or without flow keyword)
+            if ((!srcQN_ || !tgtQN_) && ownerQN_) {
+                const N2_ = "(?:'([^']+)'|(\\w[\\w\\s]*))";
+                const flowA_ = new RegExp(`\\bflow\\s+${N2_}\\.(\\w+)\\s+to\\s+${N2_}\\.(\\w+)`, "i");
+                const flowB_ = new RegExp(`(?:'([^']+)'|(\\w+))\\.(\\w+)\\s+to\\s+(?:'([^']+)'|(\\w+))\\.(\\w+)`, "i");
+                const fm_ = flowA_.exec(cstText_) ?? flowB_.exec(cstText_);
+                if (fm_) {
+                    const isA_ = flowA_.exec(cstText_) !== null;
+                    if (isA_) {
+                        srcQN_ = `${ownerQN_}::${fm_[1] ?? fm_[2]?.trim()}::${fm_[3]}`;
+                        tgtQN_ = `${ownerQN_}::${fm_[4] ?? fm_[5]?.trim()}::${fm_[6]}`;
+                    } else {
+                        srcQN_ = `${ownerQN_}::${fm_[1] ?? fm_[2]}::${fm_[3]}`;
+                        tgtQN_ = `${ownerQN_}::${fm_[4] ?? fm_[5]}::${fm_[6]}`;
+                    }
+                }
+            }
+
+            if (srcQN_ && tgtQN_) {
+                const nodeType_: string = (node as any).$type ?? "";
+                const isFlow_ = nodeType_ === "FlowUsage" || nodeType_ === "SuccessionFlowUsage"
+                    || nodeType_ === "FlowConnectionUsage" || nodeType_ === "SuccessionFlowConnectionUsage";
+                relationships.push({
+                    id: nextId(),
+                    kind: ast.isBindingConnectorAsUsage(node)
+                        ? "binding"
+                        : isFlow_ ? "flow" : "connection",
+                    sourceId: srcQN_,
+                    targetId: tgtQN_,
+                    label: null,
+                });
+            }
+        }
+
         const meta = node.$meta;
         if (!meta) continue;
 
