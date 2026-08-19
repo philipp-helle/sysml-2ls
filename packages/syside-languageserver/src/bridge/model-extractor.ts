@@ -15,6 +15,17 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
     // transitions (accept X then Y without a 'first' clause).
     const lastStateByParent = new Map<string, string>(); // parentQN → last seen state QN
 
+    // Temporary debug: log all unique $type values that contain flow/bind/connect keywords.
+    // This reveals the actual runtime $type names for activity flow/binding elements.
+    const _debugSeenTypes = new Set<string>();
+    for (const n of doc.astNodes) {
+        const t = (n as any).$type ?? "";
+        if (!_debugSeenTypes.has(t) && (t.toLowerCase().includes("flow") || t.toLowerCase().includes("bind") || t.toLowerCase().includes("connect"))) {
+            _debugSeenTypes.add(t);
+            console.log("[bridge debug] flow/bind/connect $type:", t, "| qn:", (n.$meta as any)?.qualifiedName ?? "(none)");
+        }
+    }
+
     for (const node of doc.astNodes) {
         // ── Dependency relationships extracted EARLY ───────────────────────
         // Dependency nodes may have no declared name (e.g. `dependency Battery to Engine`)
