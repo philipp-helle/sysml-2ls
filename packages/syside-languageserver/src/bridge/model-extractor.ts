@@ -261,9 +261,19 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         // using ownerQN_ and cstText_ sourced before the guard.
         // Named connection/binding elements (with qualifiedName) are handled in the
         // post-guard section and skipped here to avoid duplicate relationships.
+        // Use $type for FlowConnectionUsage/FlowUsage because they do NOT inherit from
+        // ConnectionUsage in the sysml-2ls type hierarchy, so ast.isConnectionUsage()
+        // returns false for them. Direct $type check covers all flow element variants.
+        const nodeType__: string = (node as any).$type ?? "";
+        const isFlowOrBinding__ =
+            (ast.isConnectionUsage(node) && !ast.isAllocationUsage(node)) ||
+            ast.isBindingConnectorAsUsage(node) ||
+            nodeType__ === "FlowConnectionUsage" ||
+            nodeType__ === "FlowUsage" ||
+            nodeType__ === "SuccessionFlowConnectionUsage" ||
+            nodeType__ === "SuccessionFlowUsage";
         if (
-            ((ast.isConnectionUsage(node) && !ast.isAllocationUsage(node)) ||
-             ast.isBindingConnectorAsUsage(node)) &&
+            isFlowOrBinding__ &&
             !(node.$meta as any)?.qualifiedName  // anonymous only — named handled below
         ) {
             const connMeta_ = (node.$meta as any);
@@ -515,10 +525,17 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
         //    "connection" relationship alongside the correct "allocation" one.
         //    Exclude AllocationUsage explicitly. InterfaceUsage is intentionally
         //    included here — it extends ConnectionUsage and should emit "connection".
+        //    FlowConnectionUsage/FlowUsage do NOT inherit from ConnectionUsage in the
+        //    sysml-2ls type hierarchy, so we also check $type directly for those.
+        const nodeTypePost_: string = (node as any).$type ?? "";
         if (
             (ast.isConnectionUsage(node) &&
                 !ast.isAllocationUsage(node)) ||
-            ast.isBindingConnectorAsUsage(node)
+            ast.isBindingConnectorAsUsage(node) ||
+            nodeTypePost_ === "FlowConnectionUsage" ||
+            nodeTypePost_ === "FlowUsage" ||
+            nodeTypePost_ === "SuccessionFlowConnectionUsage" ||
+            nodeTypePost_ === "SuccessionFlowUsage"
         ) {
             const connMeta = node.$meta as any;
             const related: any[] = connMeta.relatedFeatures?.() ?? [];
