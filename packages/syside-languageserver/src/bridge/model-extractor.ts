@@ -117,10 +117,10 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
                 // (`first start then X` is the activity-diagram equivalent of `entry; then X`).
                 // If no element exists for ownerQN_::start, replace it with a synthetic initial node.
                 if (srcQN && firstName === "start" && !elements.find(e => e.id === srcQN)) {
-                    const initId = `${ownerQN_}::<initial>`;
+                    const initId = `${ownerQN_}::__initial__`;
                     if (!elements.find(e => e.id === initId)) {
                         elements.push({
-                            id: initId, kind: "InitialNodeUsage", name: "<initial>",
+                            id: initId, kind: "InitialNodeUsage", name: "__initial__",
                             qualifiedName: initId, parentId: ownerQN_ ?? null,
                             isAbstract: false, isLibraryElement: false,
                             properties: {} as Record<string, string|number|boolean|null>, doc: null,
@@ -132,10 +132,10 @@ export function documentToGraph(doc: LangiumDocument<ast.Namespace>): SysMLGraph
                 // Synthesize AcceptDoneActionUsage for the built-in 'done' snapshot
                 // (`then done` marks the end of an activity).
                 if (tgtQN && thenName === "done" && !elements.find(e => e.id === tgtQN)) {
-                    const finalId = `${ownerQN_}::<final>`;
+                    const finalId = `${ownerQN_}::__final__`;
                     if (!elements.find(e => e.id === finalId)) {
                         elements.push({
-                            id: finalId, kind: "AcceptDoneActionUsage", name: "<final>",
+                            id: finalId, kind: "AcceptDoneActionUsage", name: "__final__",
                             qualifiedName: finalId, parentId: ownerQN_ ?? null,
                             isAbstract: false, isLibraryElement: false,
                             properties: {} as Record<string, string|number|boolean|null>, doc: null,
