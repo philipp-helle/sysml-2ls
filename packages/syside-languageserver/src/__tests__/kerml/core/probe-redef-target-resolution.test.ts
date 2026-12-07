@@ -9,7 +9,7 @@
  ********************************************************************************/
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { parseKerML } from "../../../testing";
+import { parseKerML } from "../../../testing/index.js";
 import { Redefinition } from "#generated/ast.js";
 
 test("PROBE 1: qualified-name redefinition target — A::x with self-collision in B", async () => {

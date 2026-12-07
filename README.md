@@ -19,10 +19,10 @@ contributions.
   [2024-12](https://github.com/Systems-Modeling/SysML-v2-Release/tree/2024-12)
   spec. This fork has advanced through every monthly release and now ships
   on the
-  [2026-03](https://github.com/Systems-Modeling/SysML-v2-Release/tree/2026-03)
+  [2026-09](https://github.com/Systems-Modeling/SysML-v2-Release/tree/2026-09)
   release (see [CHANGELOG.md](CHANGELOG.md) and
   [docs/maintenance/](docs/maintenance/) for the cycle's notes).
-- The goal is _authoring_ support — parser, language server, editor tooling —
+- The goal is _authoring_ support (parser, language server, editor tooling),
   not full runtime/semantic equivalence with the
   [Eclipse SysML v2 pilot implementation](https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation).
 
@@ -46,8 +46,8 @@ Demos of each feature are kept in [docs/images/](docs/images/).
 
 The extension uses the SysML v2 standard library from
 [Systems-Modeling/SysML-v2-Release](https://github.com/Systems-Modeling/SysML-v2-Release)
-(LGPL v3.0). The library is cloned on demand into `SysML-v2-Release/` (this
-directory is gitignored) — see [Building from source](#building-from-source)
+(EPL v2.0). The library is cloned on demand into `SysML-v2-Release/` (this
+directory is gitignored); see [Building from source](#building-from-source)
 below. To use a different version at runtime, point the
 `syside.editor.standardLibraryPath` setting at your own copy:
 
@@ -55,7 +55,7 @@ below. To use a different version at runtime, point the
 
 ## Building from source
 
-Requirements: Node.js ≥ 20.11 and [pnpm](https://pnpm.io/installation).
+Requirements: Node.js ≥ 22.13 and [pnpm](https://pnpm.io/installation).
 
 ```bash
 pnpm install                # installs deps + auto-clones the pinned stdlib
@@ -63,7 +63,7 @@ pnpm run build              # compile all TypeScript and the VS Code bundle
 pnpm test                   # run vitest (unit + integration tests)
 ```
 
-The stdlib clone is wired as a `postinstall` step and is idempotent — it only
+The stdlib clone is wired as a `postinstall` step and is idempotent; it only
 re-fetches when `SysML-v2-Release/` is missing or pointing at a different
 commit. Run `pnpm run clone-stdlib` explicitly to force a check.
 
@@ -75,7 +75,6 @@ grammar:
 
 ```bash
 pnpm --dir packages/syside-languageserver grammar   # regenerate parser from the Langium grammar
-pnpm run grammar:watch      # ...or watch the grammar
 ```
 
 For day-to-day development:
@@ -95,16 +94,18 @@ the resulting `.vsix` manually (`code --install-extension <file>.vsix`) or
 run the extension from the source tree using the launch configurations in
 [.vscode/](.vscode/).
 
+Pushing a `v<version>` tag, with `<version>` equal to the version in `packages/syside-cli/package.json` and `packages/syside-vscode/package.json`, makes the release workflow build `syside-cli-<version>.tar.gz` (the CLI and the standard library), `syside-vscode-<version>.vsix` and `SHA256SUMS` with `scripts/release.sh` and attach them to a GitHub release.
+
 ## Repository layout
 
-- [packages/syside-base/](packages/syside-base/) — shared utilities and constants
-- [packages/syside-languageserver/](packages/syside-languageserver/) — Langium-based parser, scoping, validation, formatting
-- [packages/syside-languageclient/](packages/syside-languageclient/) — LSP client glue
-- [packages/syside-vscode/](packages/syside-vscode/) — VS Code extension entry point
-- [packages/syside-cli/](packages/syside-cli/) — standalone CLI
-- [packages/syside-protocol/](packages/syside-protocol/) — custom LSP protocol extensions
-- `SysML-v2-Release/` — cloned by `pnpm run clone-stdlib` (gitignored)
-- [docs/maintenance/](docs/maintenance/) — notes from the revival/upgrade work
+- [packages/syside-base/](packages/syside-base/): shared utilities and constants
+- [packages/syside-languageserver/](packages/syside-languageserver/): Langium-based parser, scoping, validation, formatting
+- [packages/syside-languageclient/](packages/syside-languageclient/): LSP client glue
+- [packages/syside-vscode/](packages/syside-vscode/): VS Code extension entry point
+- [packages/syside-cli/](packages/syside-cli/): standalone CLI
+- [packages/syside-protocol/](packages/syside-protocol/): custom LSP protocol extensions
+- `SysML-v2-Release/`: cloned by `pnpm run clone-stdlib` (gitignored)
+- [docs/maintenance/](docs/maintenance/): notes from the revival/upgrade work
 
 ## Known limitations
 
@@ -112,25 +113,22 @@ See [docs/known_limitations.md](docs/known_limitations.md).
 
 ## Contributing
 
-Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
-Contributions are subject to the
-[Developer Certificate of Origin](DCO); please sign off commits with `git
-commit -s`.
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
 [Eclipse Public License v2.0](https://www.eclipse.org/legal/epl-2.0/), with
 the secondary [GPL v2 + Classpath Exception](https://www.gnu.org/software/classpath/license.html)
-option — see [LICENSE](LICENSE). The fork inherits the original license; do
+option; see [LICENSE](LICENSE). The fork inherits the original license; do
 not relicense without consent from the original copyright holders. Copyright
 on the original code remains with [Sensmetry](https://sensmetry.com/) and the
 other contributors listed in the git history.
 
 The SysML v2 standard library cloned into `SysML-v2-Release/` is distributed
-under LGPL v3.0 by its original authors at
+under EPL v2.0 by its original authors at
 [Systems-Modeling/SysML-v2-Release](https://github.com/Systems-Modeling/SysML-v2-Release).
 When packaged into a `.vsix`, the relevant portions of that library are
-bundled alongside the extension under the same LGPL v3.0 terms.
+bundled alongside the extension under the same EPL v2.0 terms.
 
 SysML is a trademark of the Object Management Group (OMG).
 

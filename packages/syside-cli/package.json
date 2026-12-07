@@ -29,7 +29,7 @@
     },
     "main": "./lib/src/index.js",
     "scripts": {
-        "clean": "shx rm -rf dist lib coverage *.tsbuildinfo",
+        "clean": "shx rm -rf dist lib *.tsbuildinfo",
         "typecheck": "tsc -b tsconfig.test.json",
         "typecheck:watch": "tsc -b tsconfig.test.json --watch",
         "lint": "eslint src --max-warnings 0",
@@ -43,13 +43,13 @@
         "test": "vitest run --passWithNoTests"
     },
     "dependencies": {
-        "chalk": "^5.6.2",
-        "commander": "^14.0.3",
+        "chalk": "^6.0.1",
+        "commander": "^15.0.0",
         "syside-languageserver": "workspace:*",
         "vscode-uri": "~3.1.0"
     },
     "devDependencies": {
-        "langium": "~4.2.4",
-        "vscode-languageserver": "~9.0.1"
+        "langium": "~4.4.0",
+        "vscode-languageserver": "~10.1.2"
     }
 }

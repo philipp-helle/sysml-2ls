@@ -25,19 +25,19 @@
     ],
     "main": "./lib/index.js",
     "scripts": {
-        "clean": "shx rm -rf lib coverage *.tsbuildinfo",
+        "clean": "shx rm -rf lib *.tsbuildinfo",
         "typecheck": "tsc -b tsconfig.test.json",
         "typecheck:watch": "tsc -b tsconfig.test.json --watch",
         "lint": "eslint src --max-warnings 0",
         "check": "pnpm typecheck && pnpm lint",
-        "assemble": "tsc",
+        "assemble": "tsc -b",
         "assemble:watch": "tsc --watch",
         "build": "pnpm check && pnpm assemble",
         "build:watch": "pnpm assemble:watch",
         "test": "vitest run --passWithNoTests"
     },
     "dependencies": {
-        "vscode-languageserver": "~9.0.1"
+        "vscode-languageserver": "~10.1.2"
     },
     "devDependencies": {}
 }

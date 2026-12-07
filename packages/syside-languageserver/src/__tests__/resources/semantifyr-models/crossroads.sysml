@@ -121,13 +121,14 @@ part def TrafficLightController {
         }
 
         transition first Normal accept Police via control then Interrupted;
-        transition first Interrupted accept Police via control then Normal;
 
         state Interrupted {
             transition first start then Yellow;
 
+            // declared in the inner states, which fire before the flashing transitions of Interrupted
             state Yellow {
                 entry send new YellowL() via lightControl;
+                transition first Yellow accept Police via control then Normal;
             }
 
             transition first Yellow accept after 1 [s] then Black;
@@ -135,6 +136,7 @@ part def TrafficLightController {
 
             state Black {
                 entry send new NoneL() via lightControl;
+                transition first Black accept Police via control then Normal;
             }
         }
     }
@@ -269,7 +271,19 @@ verification def ControllerInterruptedReachable {
     }
 }
 
+verification def ControllerInterruptedUnreachableViolated {
+    subject system : CrossroadSystem;
 
+    objective {
+        verify requirement {
+            require constraint {
+                not eventually(
+                    isStateActive(system.controller.Behaviour.Interrupted)
+                )
+            }
+        }
+    }
+}
 
 verification def TrafficLightABehaviorNormalReachable {
     subject system : CrossroadSystem;
@@ -327,6 +341,20 @@ verification def TrafficLightABehaviorNormalGreenReachable {
     }
 }
 
+verification def TrafficLightABehaviorNormalGreenUnreachableViolated {
+    subject system : CrossroadSystem;
+
+    objective {
+        verify requirement {
+            require constraint {
+                not eventually(
+                    isStateActive(system.trafficLightA.Behaviour.Normal.Green)
+                )
+            }
+        }
+    }
+}
+
 verification def TrafficLightABehaviorInterruptedReachable {
     subject system : CrossroadSystem;
 
@@ -368,8 +396,6 @@ verification def TrafficLightABehaviorInterruptedBlackReachable {
         }
     }
 }
-
-
 
 verification def TrafficLightBBehaviorNormalReachable {
     subject system : CrossroadSystem;
@@ -469,8 +495,6 @@ verification def TrafficLightBBehaviorInterruptedBlackReachable {
     }
 }
 
-
-
 verification def ReachableRedRed {
     subject system : CrossroadSystem;
 
@@ -501,6 +525,21 @@ verification def ReachableRedGreen {
     }
 }
 
+verification def UnreachableRedGreenViolated {
+    subject system : CrossroadSystem;
+
+    objective {
+        verify requirement {
+            require constraint {
+                not eventually(
+                    isStateActive(system.trafficLightA.Behaviour.Normal.Red)
+                    and isStateActive(system.trafficLightB.Behaviour.Normal.Green)
+                )
+            }
+        }
+    }
+}
+
 verification def ReachableRedYellow {
     subject system : CrossroadSystem;
 
@@ -515,7 +554,6 @@ verification def ReachableRedYellow {
         }
     }
 }
-
 
 verification def ReachableGreenRed {
     subject system : CrossroadSystem;
@@ -562,7 +600,6 @@ verification def UnreachableGreenYellow {
     }
 }
 
-
 verification def ReachableYellowRed {
     subject system : CrossroadSystem;
 
@@ -603,6 +640,21 @@ verification def ReachableYellowYellow {
                     isStateActive(system.trafficLightA.Behaviour.Normal.Yellow)
                     and isStateActive(system.trafficLightB.Behaviour.Normal.Yellow)
                 )
+            }
+        }
+    }
+}
+
+verification def TrafficLightAReturnsToNormalAfterInterruptionTestCase {
+    subject system : CrossroadSystem;
+
+    objective {
+        verify requirement {
+            require constraint {
+                mustAlways( not(
+                    isStateActive(system.controller.Behaviour.Operating.TrafficOnA)
+                    and isStateActive(system.trafficLightA.Behaviour.Interrupted)
+                ) )
             }
         }
     }

@@ -14,9 +14,8 @@
  * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0
  ********************************************************************************/
 
-import { Mixin } from "ts-mixer";
+import { Mixin } from "../mixin.js";
 import { AssociationStructure } from "#generated/ast.js";
-import { TypeClassifier } from "../enums.js";
 import { metamodelOf } from "../metamodel.js";
 import {
     AssociationMeta,
@@ -34,8 +33,6 @@ export interface AssociationStructureOptions extends StructureOptions, Associati
 
 @metamodelOf(AssociationStructure.$type, ImplicitAssociationStructures)
 export class AssociationStructMeta extends Mixin(StructureMeta, AssociationMeta) {
-    protected override _classifier = TypeClassifier.AssociationStruct;
-
     override ast(): AssociationStructure | undefined {
         return this._ast as AssociationStructure;
     }

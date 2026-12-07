@@ -14,7 +14,7 @@
  * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0
  ********************************************************************************/
 
-import { Mixin } from "ts-mixer";
+import { Mixin } from "../mixin.js";
 import { FlowDefinition } from "#generated/ast.js";
 import { InteractionMeta, InteractionOptions } from "../KerML/interaction.js";
 import { ElementIDProvider, MetatypeProto, metamodelOf } from "../metamodel.js";
@@ -24,13 +24,17 @@ import { AstNode, LangiumDocument } from "langium";
 export interface FlowDefinitionOptions extends InteractionOptions, ActionDefinitionOptions {}
 
 @metamodelOf(FlowDefinition.$type, {
-    base: "Flows::Message",
+    base: "Flows::MessageAction",
     binary: "Flows::Message",
 })
 // @ts-expect-error ignoring static inheritance error
 export class FlowDefinitionMeta extends Mixin(InteractionMeta, ActionDefinitionMeta) {
     override ast(): FlowDefinition | undefined {
         return this._ast as FlowDefinition;
+    }
+
+    override defaultSupertype(): string {
+        return this.ownedEnds().length === 2 ? "binary" : "base";
     }
 
     static override create<T extends AstNode>(

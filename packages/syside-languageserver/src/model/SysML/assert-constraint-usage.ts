@@ -14,7 +14,7 @@
  * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0
  ********************************************************************************/
 
-import { Mixin } from "ts-mixer";
+import { Mixin } from "../mixin.js";
 import { ActionDefinition, ActionUsage, AssertConstraintUsage } from "#generated/ast.js";
 import { InvariantMeta, InvariantOptions } from "../KerML/invariant.js";
 import { ElementIDProvider, MetatypeProto, metamodelOf } from "../metamodel.js";
@@ -33,8 +33,7 @@ export class AssertConstraintUsageMeta extends Mixin(InvariantMeta, ConstraintUs
     }
 
     protected override isBehaviorOwned(): boolean {
-        const parent = this.owner();
-        return Boolean(parent?.isAny(ActionDefinition.$type, ActionUsage.$type));
+        return Boolean(this.owningType?.isAny(ActionDefinition.$type, ActionUsage.$type));
     }
 
     override ast(): AssertConstraintUsage | undefined {

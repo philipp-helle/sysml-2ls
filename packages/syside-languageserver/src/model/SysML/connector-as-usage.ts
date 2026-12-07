@@ -14,7 +14,7 @@
  * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0
  ********************************************************************************/
 
-import { Mixin } from "ts-mixer";
+import { Mixin } from "../mixin.js";
 import { ConnectorAsUsage } from "#generated/ast.js";
 import { ConnectorMeta, ConnectorOptions } from "../KerML/connector.js";
 import { ElementIDProvider, MetatypeProto, metamodelOf } from "../metamodel.js";
@@ -27,22 +27,12 @@ import {
     TypeMeta,
     ElementParts,
 } from "../KerML/index.js";
-import { enumerable } from "../../utils/index.js";
 
 export interface ConnectorAsUsageOptions extends UsageOptions, ConnectorOptions {}
 
 // never returned from the textual syntax so make it abstract
 @metamodelOf(ConnectorAsUsage.$type, "abstract")
 export class ConnectorAsUsageMeta extends Mixin(ConnectorMeta, UsageMeta) {
-    @enumerable
-    // @ts-expect-error issue with mixins
-    override get isComposite(): boolean {
-        return false;
-    }
-    override set isComposite(value) {
-        // empty
-    }
-
     override ast(): ConnectorAsUsage | undefined {
         return this._ast as ConnectorAsUsage;
     }

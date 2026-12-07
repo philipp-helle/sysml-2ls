@@ -40,7 +40,7 @@ part def Orion_Master_SM {
     port Send_StateMachine_Port: StateMachine_Interface_For_Orion;
     port Process_StateMachine_Port: StateMachine_Interface_For_Orion;
 
-    attribute is_Connected: Boolean default false;
+    attribute is_Connected: Boolean := false;
 
     exhibit state Behaviour {
         state Closed;
@@ -390,6 +390,20 @@ verification def MasterConnectedReachable {
     }
 }
 
+verification def MasterConnectedUnreachableViolated {
+    subject system : OrionSystem;
+
+    objective {
+        verify requirement {
+            require constraint {
+                not eventually(
+                    isStateActive(system.master.Behaviour.Connected)
+                )
+            }
+        }
+    }
+}
+
 verification def SlaveClosedReachable {
     subject system : OrionSystem;
 
@@ -411,6 +425,20 @@ verification def SlaveConnectedReachable {
         verify requirement {
             require constraint {
                 eventually(
+                    isStateActive(system.slave.Behaviour.Connected)
+                )
+            }
+        }
+    }
+}
+
+verification def SlaveConnectedUnreachableViolated {
+    subject system : OrionSystem;
+
+    objective {
+        verify requirement {
+            require constraint {
+                not eventually(
                     isStateActive(system.slave.Behaviour.Connected)
                 )
             }
@@ -440,6 +468,21 @@ verification def BothMasterAndSlaveConnectedReachable {
         verify requirement {
             require constraint {
                 eventually(
+                    isStateActive(system.master.Behaviour.Connected)
+                    and isStateActive(system.slave.Behaviour.Connected)
+                )
+            }
+        }
+    }
+}
+
+verification def BothMasterAndSlaveConnectedUnreachableViolated {
+    subject system : OrionSystem;
+
+    objective {
+        verify requirement {
+            require constraint {
+                not eventually(
                     isStateActive(system.master.Behaviour.Connected)
                     and isStateActive(system.slave.Behaviour.Connected)
                 )

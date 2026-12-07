@@ -28,6 +28,7 @@
         "dist",
         "lib",
         "gen",
+        "library",
         "src"
     ],
     "bin": {
@@ -47,45 +48,44 @@
         "#generated/*.js": {
             "development": "./gen/*.ts",
             "default": "./lib/gen/*.js"
-        },
-        "#generated/*": {
-            "development": "./gen/*.ts",
-            "default": "./lib/gen/*.js"
         }
     },
     "scripts": {
-        "clean": "shx rm -rf dist lib coverage *.tsbuildinfo gen syntaxes/kerml.tmLanguage.json syntaxes/sysml.tmLanguage.json",
-        "grammar": "langium generate",
-        "grammar:watch": "langium generate --watch",
+        "clean": "shx rm -rf dist lib *.tsbuildinfo gen syntaxes/kerml.tmLanguage.json syntaxes/sysml.tmLanguage.json",
+        "grammar": "langium generate && node scripts/textmate-literals.mjs",
         "typecheck": "pnpm grammar && tsc -b tsconfig.test.json",
         "typecheck:watch": "tsc -b tsconfig.test.json --watch",
         "lint": "eslint src --max-warnings 0",
         "check": "pnpm typecheck && pnpm lint",
+<<<<<<< HEAD
         "assemble": "pnpm grammar && tsc && node scripts/fix-esm-imports.mjs",
+=======
+        "assemble": "pnpm grammar && tsc -b",
+>>>>>>> ee94232beed1b4372f717e0b109952a4bb95877f
         "assemble:watch": "tsc --watch",
         "bundle": "node esbuild.mjs --minify",
+        "bundle:worker": "pnpm assemble && node esbuild.mjs --worker --minify",
         "bundle:watch": "node esbuild.mjs --sourcemap --watch",
         "build": "pnpm check && pnpm assemble && pnpm bundle",
         "build:watch": "concurrently -n tsc,esbuild -c blue,yellow \"pnpm assemble:watch\" \"pnpm bundle:watch\"",
         "test": "vitest run"
     },
     "dependencies": {
-        "chevrotain": "~12.0.0",
-        "commander": "^14.0.3",
-        "langium": "~4.2.4",
+        "chevrotain": "~13.2.0",
+        "commander": "^15.0.0",
+        "langium": "~4.4.0",
         "node-fetch": "^3.3.2",
         "performance-now": "^2.1.0",
-        "string-width": "^8.2.1",
+        "string-width": "^8.3.0",
         "syside-base": "workspace:*",
         "syside-protocol": "workspace:*",
-        "ts-mixer": "^6.0.3",
-        "vscode-languageserver": "~9.0.1",
-        "vscode-languageserver-textdocument": "~1.0.12",
+        "vscode-languageserver": "~10.1.2",
+        "vscode-languageserver-textdocument": "~1.0.16",
         "vscode-uri": "~3.1.0"
     },
     "devDependencies": {
-        "chalk": "^5.6.2",
-        "langium-cli": "~4.2.1",
+        "chalk": "^6.0.1",
+        "langium-cli": "~4.4.0",
         "syside-languageclient": "workspace:*",
         "typescript-string-operations": "^1.6.1"
     }

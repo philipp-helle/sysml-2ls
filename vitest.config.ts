@@ -16,26 +16,6 @@ export default defineConfig({
         ],
         testTimeout: 20000,
         setupFiles: ["packages/syside-languageserver/src/testing/setup-vitest.ts"],
-        coverage: {
-            provider: "v8",
-            include: [
-                "packages/syside-base/src/**/*.ts",
-                "packages/syside-cli/src/**/*.ts",
-                "packages/syside-languageclient/src/**/*.ts",
-                "packages/syside-languageserver/src/**/*.ts",
-                "packages/syside-protocol/src/**/*.ts",
-            ],
-            exclude: [
-                "**/node_modules/**",
-                "**/__tests__/**",
-                "**/__test__/**",
-                "**/testing/**",
-                "packages/syside-languageserver/gen/**",
-                "packages/syside-languageserver/src/node/main.ts",
-            ],
-            reporter: ["html", "text", "text-summary", "cobertura"],
-            reportsDirectory: "coverage",
-        },
     },
     resolve: {
         alias: [

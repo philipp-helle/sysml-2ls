@@ -46,7 +46,7 @@ import { expectPrinted as expectPrintedAs } from "./utils.js";
 const expectPrinted = (
     text: string,
     context?: Partial<Parameters<typeof expectPrintedAs>[1]>
-): Assertion<Promise<string>> => {
+): Assertion<void, Promise<string>> => {
     return expectPrintedAs(text, {
         ...context,
         lang: context?.lang ?? "kerml",
@@ -238,6 +238,12 @@ describe("kerml feature formatting", () => {
         return expectPrinted("out derived abstract composite const feature c;", {
             node: Feature.$type,
         }).resolves.toEqual("out derived abstract composite const feature c;\n");
+    });
+
+    it("should print var features", async () => {
+        return expectPrinted("var feature c;", {
+            node: Feature.$type,
+        }).resolves.toEqual("var feature c;\n");
     });
 
     it("should print end features", async () => {

@@ -14,7 +14,7 @@
  * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0
  ********************************************************************************/
 
-import { Mixin } from "ts-mixer";
+import { Mixin } from "../mixin.js";
 import { ExhibitStateUsage, ReferenceSubsetting } from "#generated/ast.js";
 import { FeatureMeta } from "../KerML/index.js";
 import { GeneralType, metamodelOf } from "../metamodel.js";
@@ -29,7 +29,6 @@ export interface ExhibitStateUsageOptions extends PerformActionUsageOptions, Sta
 })
 export class ExhibitStateUsageMeta extends Mixin(PerformActionUsageMeta, StateUsageMeta) {
     @enumerable
-    // @ts-expect-error issue with mixins
     override get isComposite(): boolean {
         return false;
     }

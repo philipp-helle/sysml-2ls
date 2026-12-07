@@ -21,10 +21,13 @@ const MODELS = [
     "compressedspacecraft.sysml",
     "crossroads.sysml",
     "door_access.sysml",
+    "fifoqueue.sysml",
+    "level_crossing.sysml",
     "orion_protocol.sysml",
     "power_subsystems.sysml",
     "semanticstest.sysml",
     "spacecraft.sysml",
+    "topdowntransition.sysml",
 ];
 
 describe("Semantifyr SysML test models", () => {
@@ -32,7 +35,9 @@ describe("Semantifyr SysML test models", () => {
 
     beforeAll(async () => {
         ({ shared } = await setupServicesWithStdlib());
-        const verificationUri = URI.file(path.join(modelsRoot, "Verification.sysml"));
+        const verificationUri = URI.file(
+            path.resolve(currentDir, "..", "..", "..", "library", "Verification.sysml")
+        );
         const verificationDoc =
             await shared.workspace.LangiumDocuments.getOrCreateDocument(verificationUri);
         await shared.workspace.DocumentBuilder.build([verificationDoc], <SysMLBuildOptions>{

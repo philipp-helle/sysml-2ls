@@ -9,7 +9,7 @@
     "version": "0.9.1",
     "icon": "icons/logo.png",
     "engines": {
-        "vscode": "^1.91.0"
+        "vscode": "^1.109.0"
     },
     "categories": [
         "Programming Languages",
@@ -66,21 +66,21 @@
         "generate:schema": "node ./scripts/generate-schemas.mjs"
     },
     "dependencies": {
-        "fs-extra": "^11.3.5",
+        "fs-extra": "^11.4.1",
         "node-fetch": "^3.3.2",
+        "syside-base": "workspace:*",
         "syside-languageclient": "workspace:*",
         "syside-languageserver": "workspace:*",
-        "syside-base": "workspace:*",
         "syside-protocol": "workspace:*",
-        "vscode-languageclient": "~9.0.1",
-        "vscode-languageserver": "~9.0.1",
+        "vscode-languageclient": "~10.1.2",
+        "vscode-languageserver": "~10.1.2",
         "vscode-uri": "~3.1.0"
     },
     "devDependencies": {
         "@types/fs-extra": "^11.0.4",
-        "@types/vscode": "^1.91.0",
-        "@vscode/vsce": "^3.9.1",
-        "typescript-json-schema": "^0.67.2"
+        "@types/vscode": "~1.109.0",
+        "@vscode/vsce": "^4.1.0",
+        "typescript-json-schema": "^0.68.0"
     },
     "vsce": {
         "dependencies": false,
@@ -2003,6 +2003,51 @@
                     "description": "Number of columns the formatter will try to fit source text into.",
                     "default": 120,
                     "type": "integer",
+                    "scope": "window"
+                },
+                "syside.editor.defaultBuildOptions.eagerLinking": {
+                    "description": "Control the linking and references indexing phase with this option. The default if not specified is `true`.\nIf set to `false`, references can still be resolved - that's done lazily when you access the `ref` property of\na reference. But you won't get any diagnostics for linking errors and the references won't be considered\nwhen updating other documents.",
+                    "type": "boolean",
+                    "scope": "window"
+                },
+                "syside.editor.formatting.declaration_cross_subsetting.default": {
+                    "description": "Controls cross subsetting formatting in feature declarations.\n\nControls formatting in majority of cases.\n* `preserve`: element preserves source text formatting",
+                    "default": "preserve",
+                    "enum": [
+                        "keyword",
+                        "preserve",
+                        "token"
+                    ],
+                    "type": "string",
+                    "scope": "window"
+                },
+                "syside.editor.formatting.declaration_cross_subsetting.fallback": {
+                    "description": "Controls cross subsetting formatting in feature declarations.\n\nControls `preserve` formatting for cases when there is no associated\nsource text.",
+                    "enum": [
+                        "keyword",
+                        "token"
+                    ],
+                    "type": "string",
+                    "scope": "window"
+                },
+                "syside.editor.formatting.interface_port_keyword.default": {
+                    "description": "Controls `port` keyword formatting inside interface definitions:\n* `always`: `port` is always printed\n* `never`: `port` is never printed\n\nControls formatting in majority of cases.\n* `preserve`: element preserves source text formatting",
+                    "default": "preserve",
+                    "enum": [
+                        "always",
+                        "never",
+                        "preserve"
+                    ],
+                    "type": "string",
+                    "scope": "window"
+                },
+                "syside.editor.formatting.interface_port_keyword.fallback": {
+                    "description": "Controls `port` keyword formatting inside interface definitions:\n* `always`: `port` is always printed\n* `never`: `port` is never printed\n\nControls `preserve` formatting for cases when there is no associated\nsource text.",
+                    "enum": [
+                        "always",
+                        "never"
+                    ],
+                    "type": "string",
                     "scope": "window"
                 }
             }

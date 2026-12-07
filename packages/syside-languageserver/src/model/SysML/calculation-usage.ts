@@ -14,7 +14,7 @@
  * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0
  ********************************************************************************/
 
-import { Mixin } from "ts-mixer";
+import { Mixin } from "../mixin.js";
 import { CalculationDefinition, CalculationUsage } from "#generated/ast.js";
 import { ExpressionMeta, ExpressionOptions } from "../KerML/expression.js";
 import { ElementIDProvider, MetatypeProto, metamodelOf } from "../metamodel.js";
@@ -37,7 +37,7 @@ export class CalculationUsageMeta extends Mixin(ExpressionMeta, ActionUsageMeta)
     }
 
     isSubcalculation(): boolean {
-        const parent = this.owner();
+        const parent = this.owningType;
         return Boolean(
             this.isNonEntryExitComposite() &&
             parent?.isAny(CalculationUsage.$type, CalculationDefinition.$type)
